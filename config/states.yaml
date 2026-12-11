@@ -1,0 +1,6 @@
+# All major states for the demand and supply scenarios (user decision, 2026-12-11).
+# Smaller states and union territories are grouped under their bid area in Stage 2.
+states:
+  [Uttar Pradesh, Maharashtra, Gujarat, Tamil Nadu, Rajasthan, Karnataka, Madhya Pradesh,
+   Andhra Pradesh, Telangana, West Bengal, Punjab, Haryana, Bihar, Odisha, Chhattisgarh,
+   Kerala, Delhi, Jharkhand, Assam, Uttarakhand, Himachal Pradesh, Jammu and Kashmir, Goa]

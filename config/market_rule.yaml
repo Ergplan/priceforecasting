@@ -1,0 +1,24 @@
+# Price floor and cap by market and period, Rs/MWh.
+# "observed" = seen in IEX data during Stage 0. Exact effective dates must be
+# confirmed from the CERC orders before Stage 1 loads this table (verified: false).
+rules:
+  - market: [DAM, GDAM, RTM]
+    cap: 20000
+    valid_to: "2022 (exact date unverified)"
+    evidence: "DAM MCP of 20000.00 on delivery date 2022-04-01, block 1"
+    verified: false
+  - market: [DAM, GDAM, RTM]
+    cap: 12000
+    valid_from: "2022 (exact date unverified)"
+    valid_to: "2023 (exact date unverified)"
+    evidence: "Aggregate demand-supply data for 2023-01-01 has 12 price buckets, to 12000"
+    verified: false
+  - market: [DAM, GDAM, RTM]
+    cap: 10000
+    valid_from: "2023 (exact date unverified)"
+    evidence: "Aggregate demand-supply data from 2024-01-01 to 2026-12-12 has 10 buckets, to 10000"
+    verified: false
+floor:
+  value: 0
+  verified: false
+blocks_per_day: 96

@@ -1,0 +1,19 @@
+# IEX bid areas. Codes observed on the IEX market-snapshot page on 2026-12-11.
+# The state mapping is from memory and NOT yet verified against an IEX document.
+national_code: MKT   # IEX's own value for the unconstrained MCP; stored as area = 'ALL'
+verified_codes: true
+verified_states: false
+areas:
+  N1: [Jammu and Kashmir, Ladakh, Himachal Pradesh, Chandigarh, Haryana]
+  N2: [Uttar Pradesh, Uttarakhand, Rajasthan, Delhi]
+  N3: [Punjab]
+  E1: [West Bengal, Sikkim, Bihar, Jharkhand]
+  E2: [Odisha]
+  W1: [Madhya Pradesh]
+  W2: [Maharashtra, Gujarat, Goa, Dadra and Nagar Haveli and Daman and Diu]
+  W3: [Chhattisgarh]
+  S1: [Andhra Pradesh, Telangana, Karnataka]
+  S2: [Tamil Nadu, Puducherry]
+  S3: [Kerala]
+  A1: [Tripura, Meghalaya, Manipur, Mizoram, Nagaland]
+  A2: [Assam, Arunachal Pradesh]
