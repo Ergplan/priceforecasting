@@ -32,3 +32,7 @@
 | 28 | Lag features are relative to the latest available day, so `dam_lag7` is the target's weekday only for day-ahead; `lead_day` and `*_age_days` carry the offset | Models must use those columns | Stage 2 review |
 | 29 | RTM recent features span two dates with no age column | Minor; revisit in Stage 4 | Stage 2 review |
 | 30 | Not built from the Stage 2 prompt: rainfall and cloud variables, state holidays and festival or monsoon flags, floor share, spread history beyond one lag, curve slope and margin | Listed for Stage 4 feature work | Stage 2 review |
+| 31 | Backtest issue time is fixed at 09:00 IST and rests on the unobserved 16:00 D-1 publication assumption (gap on `available_at`) | If IEX publishes later than assumed, day-ahead scores are slightly optimistic | Stage 3 |
+| 32 | Year-ahead backtest: only issues from 2024 on are scored and most year-ahead targets issued after December 2025 have no outcome yet; few independent months | Year-ahead level errors rest on a small sample; treat as indicative | Stage 3 |
+| 33 | The leakage audit re-issues a sample of issue times (not every one) per market and horizon | A leak that appears only on unsampled dates would be missed; the feature-level leakage test covers the function itself | Stage 3 |
+| 34 | Baseline P10 and P90 are empirical error quantiles by lead bucket and time-of-day group; not conditioned on season or price level | Baseline intervals are miscalibrated in the evening peak; Stage 4 models are judged on pinball loss against it | Stage 3 |

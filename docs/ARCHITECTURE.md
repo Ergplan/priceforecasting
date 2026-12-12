@@ -55,3 +55,15 @@ State after Stage 2: IEX prices, clearing curves and open weather data are store
 - Feature store with leakage, perturbation and reproducibility tests for all four horizons and both markets.
 - `iexf ingest weather`, `iexf features`, `iexf grid-report`, `iexf rebuild --only`.
 - Migration `003_state_month.sql` and the Grid-India monthly report parser.
+
+## Critical path (backtest)
+
+`cli.backtest` → `features.DataView.load` → `backtest.harness.run(model, view, market, horizon, start, end)`: for each time from `harness.issue_times` (09:00 IST; daily for day-ahead and week-ahead, 1st and 16th for month-ahead and year-ahead) it calls `features.build`, refits the model on retrain days from `harness._training_frame` (only outcomes with `available_at <= issue`), calls `model.predict`, and passes the result through `harness.bound` (floor, cap from `market_rule`, quantiles uncrossed). `harness.audit_leakage` re-issues sampled forecasts on `harness.corrupt_after(view, issue)` and raises `LeakageError` on any difference. `backtest.report.write` scores with `backtest.metrics.score` and `metrics.level_and_shape`, writes Parquet forecasts under `data/backtests/`, a Markdown and HTML report under `docs/reports/backtests/`, and rows in `backtest_run` and `backtest_metric`.
+
+## What changed in Stage 3
+
+- New packages `backtest/` (harness, metrics, report) and `models/` (`baseline.SeasonalNaive`).
+- Tables `backtest_run`, `backtest_metric` (migration 004). Backtest forecasts are not written to the `forecast` table; that table is for issued forecasts (Stage 4).
+- The seasonal-naive reference: day-ahead and week-ahead use the price of the same block on the most recent available same weekday; month-ahead and year-ahead use the same month last year scaled by the trailing year-on-year ratio, falling back to the 28-day day-type mean. P10 and P90 come from the baseline's own past errors by lead bucket and time-of-day group.
+- `config/block_groups.yaml` (night, morning, solar, evening peak) and issue schedule fields in `config/horizons.yaml`.
+- Features `{market}_naive_same_weekday` and `{market}_yoy_ratio` added to `features.build`.

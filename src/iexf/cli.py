@@ -10,7 +10,7 @@ from pathlib import Path
 from iexf.monitor import watch
 
 ROOT = Path(__file__).resolve().parents[2]
-NOT_BUILT = {"backtest": 3, "train": 4, "forecast": 4, "cycle": 6, "status": 6}
+NOT_BUILT = {"train": 4, "forecast": 4, "cycle": 6, "status": 6}
 PRICE_MARKETS = ("DAM", "GDAM", "RTM")
 CURVE_MARKETS = ("DAM", "GDAM")
 
@@ -64,6 +64,39 @@ def _features(args: argparse.Namespace) -> int:
                 f"{market} {horizon}: {frame.height} rows x {frame.width} columns,"
                 f" {share:.1%} null, snapshot {path.name}"
             )
+    return 0
+
+
+def _backtest(args: argparse.Namespace) -> int:
+    from iexf import features
+    from iexf.backtest import harness, report
+    from iexf.models.baseline import SeasonalNaive
+    from iexf.store import db
+
+    with db.connect() as conn:
+        db.migrate(conn)
+        view = features.DataView.load(conn, ROOT / "config/weather_points.yaml")
+        for market in args.market or ("DAM", "GDAM"):
+            for horizon in args.horizon or tuple(harness.schedule_spec()["schedule"]):
+                model = SeasonalNaive(market, horizon)
+                result = harness.run(model, view, market, horizon, args.since, args.to, log=print)
+                audited = 0
+                if not args.no_audit:
+                    issues = harness.issue_times(horizon, args.since, args.to)
+                    sample = issues[:: max(1, len(issues) // 5)][:5]
+                    audited = harness.audit_leakage(
+                        lambda m=market, h=horizon: SeasonalNaive(m, h),
+                        view,
+                        market,
+                        horizon,
+                        sample,
+                    )
+                run_id, path = report.write(
+                    result, ROOT / "docs/reports/backtests", ROOT / "data/backtests", conn, audited
+                )
+                print(
+                    f"{market} {horizon}: run {run_id}, leakage audit on {audited} issues, {path}"
+                )
     return 0
 
 
@@ -154,6 +187,13 @@ def main(argv: list[str] | None = None) -> int:
     feat.add_argument("--horizon", action="append")
     feat.add_argument("--market", action="append", choices=("DAM", "GDAM"))
     feat.set_defaults(func=_features)
+    bt = sub.add_parser("backtest", help="rolling-origin backtest of the baseline")
+    bt.add_argument("--since", type=date.fromisoformat, required=True)
+    bt.add_argument("--to", type=date.fromisoformat, required=True)
+    bt.add_argument("--market", action="append", choices=("DAM", "GDAM"))
+    bt.add_argument("--horizon", action="append")
+    bt.add_argument("--no-audit", action="store_true")
+    bt.set_defaults(func=_backtest)
     sub.add_parser("quality", help="data quality report").set_defaults(func=_quality)
     sub.add_parser("migrate", help="apply migrations, seed market_rule").set_defaults(func=_migrate)
     reb = sub.add_parser("rebuild", help="rebuild parsed tables from raw")

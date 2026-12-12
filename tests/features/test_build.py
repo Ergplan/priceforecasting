@@ -105,12 +105,13 @@ def _curves() -> pl.DataFrame:
 
 
 CAPS = pl.DataFrame(
-    [(m, date(2023, 4, 4), date(9999, 12, 31), 10000.0) for m in ("DAM", "GDAM", "RTM")],
+    [(m, date(2023, 4, 4), date(9999, 12, 31), 10000.0, 0.0) for m in ("DAM", "GDAM", "RTM")],
     schema={
         "market": pl.String(),
         "valid_from": pl.Date(),
         "valid_to": pl.Date(),
         "cap": pl.Float64(),
+        "floor": pl.Float64(),
     },
     orient="row",
 )
@@ -325,3 +326,49 @@ def test_rejects_naive_time_and_non_target_market(view: DataView) -> None:
         build(view, datetime(2024, 6, 15, 9, 0), "day_ahead", "DAM")
     with pytest.raises(ValueError):
         build(view, T, "day_ahead", "RTM")
+
+
+def test_rtm_day_with_missing_blocks_does_not_duplicate_targets() -> None:
+    prices = _prices().filter(
+        ~(
+            (pl.col("market") == "RTM")
+            & (pl.col("delivery_date") == T.date() - timedelta(days=1))
+            & pl.col("block").is_in([36, 37])
+        )
+    )
+    view = DataView(prices, aggregate_weather(_weather(), POINTS), _curves(), CAPS)
+    out = build(view, T, "day_ahead", "DAM")
+    assert out.height == 96 and out["block"].n_unique() == 96
+
+
+def test_naive_same_weekday_is_the_latest_available_day_with_the_target_weekday() -> None:
+    view = DataView(_prices(), aggregate_weather(_weather(), POINTS), _curves(), CAPS)
+    out = build(view, T, "week_ahead", "DAM")
+    prices = _prices().filter(pl.col("market") == "DAM")
+    # issued 09:00 on Sat 15 June: DAM for 15 June is the latest available day
+    for target, source in ((date(2024, 6, 17), date(2024, 6, 10)), (date(2024, 6, 22), T.date())):
+        got = out.filter(pl.col("delivery_date") == target).sort("block")
+        want = prices.filter(pl.col("delivery_date") == source).sort("block")
+        assert got["dam_naive_same_weekday"].to_list() == want["price"].to_list()
+
+
+def test_yoy_ratio_needs_two_full_years_and_matches_the_means() -> None:
+    base = _prices()
+    short = DataView(base, aggregate_weather(_weather(), POINTS), _curves(), CAPS)
+    assert build(short, T, "year_ahead", "DAM")["dam_yoy_ratio"].null_count() == 365 * 96
+    older = base.filter(pl.col("delivery_date") < date(2024, 4, 1)).with_columns(
+        pl.col("delivery_date").dt.offset_by("-1y"),
+        pl.col("available_at").dt.offset_by("-1y"),
+        pl.col("price") * 0.8,
+    )
+    prices = pl.concat([older, base]).unique(["market", "delivery_date", "block"], keep="last")
+    view = DataView(prices, aggregate_weather(_weather(), POINTS), _curves(), CAPS)
+    dam = prices.filter((pl.col("market") == "DAM") & (pl.col("delivery_date") <= T.date()))
+    year = dam.filter(pl.col("delivery_date") > T.date() - timedelta(days=365))
+    prev = dam.filter(
+        (pl.col("delivery_date") > T.date() - timedelta(days=730))
+        & (pl.col("delivery_date") <= T.date() - timedelta(days=365))
+    )
+    want = float(year["price"].sum()) / float(prev["price"].sum()) * prev.height / year.height
+    got = build(view, T, "year_ahead", "DAM")["dam_yoy_ratio"].unique().to_list()
+    assert got == [pytest.approx(want)] and 1.0 < want < 1.3

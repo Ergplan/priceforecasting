@@ -22,3 +22,5 @@
 | 2026-12-12 | Grid-India monthly reports are loaded from PDF files supplied by the user | User supplied the file; agent |
 | 2026-12-12 | Weather delays widened after review: actuals 7 days, forecast runs 12 hours | Agent, after review |
 | 2026-12-12 | A weather aggregate exists only when every point of its group has a value | Agent, after review |
+| 2026-12-12 | IEX price data may be used by the company (answer to the terms-of-use question raised in Stage 1). The bulk clearing-curve backfill stays on hold until confirmed separately | User |
+| 2026-12-12 | Forecasts come from several models, not one: the Stage 4 model set (LightGBM quantile, regularised linear, seasonal naive) is scored side by side in the backtest and combined by quantile averaging; confirms the locked decision | User |

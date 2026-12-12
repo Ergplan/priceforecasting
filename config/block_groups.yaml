@@ -1,0 +1,6 @@
+# Time-of-day bands used for reporting accuracy (blocks 1 to 96, IST).
+groups:
+  night:        [[1, 24], [89, 96]]   # 22:00 to 06:00
+  morning:      [[25, 36]]            # 06:00 to 09:00
+  solar:        [[37, 68]]            # 09:00 to 17:00
+  evening_peak: [[69, 88]]            # 17:00 to 22:00

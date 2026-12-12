@@ -102,6 +102,18 @@ def _price_recent(t: pl.DataFrame, p: pl.DataFrame, caps: pl.DataFrame, m: str) 
             "block", pl.col("price").alias(f"{name}_lag{k}")
         )
         t = t.join(lag, on="block", how="left")
+    # seasonal-naive reference: same block on the most recent available day that has the
+    # target's weekday (the last 7 available days hold each weekday exactly once)
+    same_weekday = p.filter(pl.col("delivery_date") > latest - timedelta(days=7)).select(
+        "block",
+        pl.col("delivery_date").dt.weekday().alias("_wd"),
+        pl.col("price").alias(f"{name}_naive_same_weekday"),
+    )
+    t = (
+        t.with_columns(pl.col("delivery_date").dt.weekday().alias("_wd"))
+        .join(same_weekday, on=["block", "_wd"], how="left")
+        .drop("_wd")
+    )
     last7 = p.filter(pl.col("delivery_date") > latest - timedelta(days=7))
     cap = caps.filter(pl.col("market") == m)
     with_cap = last7.join(cap, on="market").filter(
@@ -145,9 +157,18 @@ def _price_seasonal(t: pl.DataFrame, p: pl.DataFrame, m: str) -> pl.DataFrame:
         .agg(pl.col("price").mean().alias(f"{name}_mean28_daytype"))
     )
     year = p.filter(pl.col("delivery_date") > latest - timedelta(days=365))
+    prev = p.filter(
+        (pl.col("delivery_date") > latest - timedelta(days=730))
+        & (pl.col("delivery_date") <= latest - timedelta(days=365))
+    )
+    # year-on-year change in level, only when both years are fully available
+    yoy = None
+    if year["delivery_date"].n_unique() >= 360 and prev["delivery_date"].n_unique() >= 360:
+        yoy = year["price"].mean() / prev["price"].mean()  # type: ignore[operator]
     t = t.join(recent, on=["block", "is_weekend"], how="left").with_columns(
         pl.lit(year["price"].mean()).alias(f"{name}_mean365"),
         pl.lit(year["delivery_date"].n_unique()).alias(f"{name}_days_in_365"),
+        pl.lit(yoy, dtype=pl.Float64).alias(f"{name}_yoy_ratio"),
     )
     # same calendar month one year before the target, same block
     prior = (
@@ -179,7 +200,10 @@ def _rtm_recent(t: pl.DataFrame, p: pl.DataFrame) -> pl.DataFrame:
     if r.is_empty():
         return t
     last96 = r.tail(96)
-    same_block = last96.select("block", pl.col("price").alias("rtm_same_block_latest"))
+    # a day with missing blocks makes the last 96 rows span a block twice: keep the newest
+    same_block = last96.unique("block", keep="last").select(
+        "block", pl.col("price").alias("rtm_same_block_latest")
+    )
     return t.join(same_block, on="block", how="left").with_columns(
         pl.lit(last96["price"].mean()).alias("rtm_mean_last96"),
         pl.lit(last96["price"].max()).alias("rtm_max_last96"),

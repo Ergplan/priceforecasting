@@ -17,3 +17,13 @@ horizons:
     first_day: 1
     last_day: 365
     groups: [calendar, price_seasonal, weather_normal]
+
+# When each horizon is issued. "daily": every day; "cycle": on the 1st and 16th.
+# All issues are at issue_hour IST, before the DAM bid window opens.
+issue_hour: 9
+schedule:
+  day_ahead: daily
+  week_ahead: daily
+  month_ahead: cycle
+  year_ahead: cycle
+retrain_days: [1, 16]

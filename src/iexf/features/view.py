@@ -32,7 +32,7 @@ class DataView:
     weather: pl.DataFrame  # series, valid_time, lead_days, value, available_at
     curves: pl.DataFrame  # market, delivery_date, block, side, price_hi, cumulative_mw,
     #                       available_at
-    caps: pl.DataFrame  # market, valid_from, valid_to, cap
+    caps: pl.DataFrame  # market, valid_from, valid_to, cap, floor
 
     @classmethod
     def load(cls, conn: psycopg.Connection, points_file: Path) -> DataView:
@@ -82,13 +82,14 @@ class DataView:
         )
         caps = _frame(
             conn,
-            "SELECT market, valid_from, coalesce(valid_to, '9999-12-31'), cap::float8 "
-            "FROM market_rule",
+            "SELECT market, valid_from, coalesce(valid_to, '9999-12-31'), cap::float8, "
+            "floor::float8 FROM market_rule",
             {
                 "market": pl.String(),
                 "valid_from": pl.Date(),
                 "valid_to": pl.Date(),
                 "cap": pl.Float64(),
+                "floor": pl.Float64(),
             },
         )
         return cls(prices, aggregate_weather(raw_weather, points_file), curves, caps)
