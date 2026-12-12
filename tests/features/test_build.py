@@ -372,3 +372,21 @@ def test_yoy_ratio_needs_two_full_years_and_matches_the_means() -> None:
     want = float(year["price"].sum()) / float(prev["price"].sum()) * prev.height / year.height
     got = build(view, T, "year_ahead", "DAM")["dam_yoy_ratio"].unique().to_list()
     assert got == [pytest.approx(want)] and 1.0 < want < 1.3
+
+
+def test_extra_holidays_from_config_are_added(tmp_path, monkeypatch):
+    import sys
+
+    b = sys.modules["iexf.features.build"]
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config/holidays.yaml").write_text("extra: [2024-03-12]\n")
+    monkeypatch.setattr(b, "ROOT", tmp_path)
+    b._extra_holidays.cache_clear()
+    b._holidays.cache_clear()
+    try:
+        assert date(2024, 3, 12) in b._holidays(2024)
+        assert date(2024, 8, 15) in b._holidays(2024)  # the national list is kept
+        assert date(2024, 3, 12) not in b._holidays(2025)
+    finally:
+        b._extra_holidays.cache_clear()
+        b._holidays.cache_clear()

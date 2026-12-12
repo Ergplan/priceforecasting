@@ -1,6 +1,6 @@
 # Architecture
 
-State after Stage 2: IEX prices, clearing curves and open weather data are stored with `available_at`; `features.build` assembles features for all four horizons. No demand or state data, no models.
+State after Stage 7 (built in one session; see the stage reports for what was verified): IEX prices, sampled clearing curves and open weather data are stored with `available_at`; `features.build` assembles features for all four horizons; four model families are backtested and the champion per market and horizon issues into the append-only `forecast` table; a daily job and a 15-day cycle run from one CLI; a read-only Next.js app shows the results. Not deployed: the database, raw files and web app run only on the build machine.
 
 ## Components
 
@@ -70,9 +70,9 @@ State after Stage 2: IEX prices, clearing curves and open weather data are store
 
 ## Critical path (forecast)
 
-`cli.train` → `forecast.issue.train(conn, view, market, horizon, family, issue_time, model_dir)`: builds the features of the issues in the 365 days before the issue time with `features.build`, joins the outcomes public at that time (`harness.training_frame`), fits `forecast.issue.make_model(family, ...)`, stores the fitted model under `data/models/` and records it with `registry.register_version`.
+`cli.train` → `forecast.issue.train(conn, view, market, horizon, family, issue_time)`: builds the features of the issues in the 365 days before the issue time with `features.build`, joins the outcomes public at that time (`harness.training_frame`), fits `forecast.issue.make_model(family, ...)`, stores the fitted model in `model_artifact` (pickle bytes plus SHA-256) and records it with `registry.register_version`.
 
-`cli.forecast` → `forecast.issue.issue(conn, view, market, horizon, issue_time, model_dir)`: `features.build` → `registry.champion` → newest `model_version` of that family fitted at or before the issue time → `model.predict` → blocks the champion could not forecast are taken from the seasonal-naive version and flagged degraded → `harness.bound` (floor, cap, quantile order) → `INSERT` into `forecast` (append-only trigger).
+`cli.forecast` → `forecast.issue.issue(conn, view, market, horizon, issue_time)`: `features.build` → `registry.champion` → newest `model_version` of that family fitted at or before the issue time → `model.predict` → blocks the champion could not forecast are taken from the seasonal-naive version and flagged degraded → `harness.bound` (floor, cap, quantile order) → `INSERT` into `forecast` (append-only trigger).
 
 `cli.promote` → `registry.promote`: compares the newest backtest of the family with the newest baseline backtest over the same issues and with the current champion; refuses a family that does not beat both.
 
@@ -84,3 +84,51 @@ State after Stage 2: IEX prices, clearing curves and open weather data are store
 - `harness.run_many` builds features once per issue for all models and adds the cap in force to the feature rows.
 - CLI: `iexf train`, `iexf forecast`, `iexf promote`, `iexf compare`.
 - Area prices are not forecast: there is no area price data (KNOWN-GAPS 1).
+
+## Critical path (long horizons and scenarios)
+
+`forecast.issue.issue` for `month_ahead` and `year_ahead`: `features.build` (groups `calendar`, `price_seasonal`, `price_profile`, `weather_normal`) → champion model (`models.seasonal_curve.SeasonalCurve` when promoted, else the seasonal naive) → `issue.blend_with_week` (days 6 to 8 fade from the newest week-ahead issue into the curve) → `forecast.scenario.apply` for each case in `config/scenarios.yaml` using ratios from `forecast.scenario.effects` (which calls `models.reclear.clear_blocks` on the stored curves) → `harness.bound` → `INSERT` with the `scenario` column; the ratios are stored in `scenario_effect`.
+
+## What changed in Stage 5
+
+- `models/seasonal_curve.py`: level (last 28 days, de-seasonalised by the month index) times a seasonal shape (block profile by season and day type from the last 365 days, blended with the last 28 days); three parameters chosen by grid search on the training issues; quantiles from the model's own past ratio errors by lead month.
+- `models/reclear.py`: re-clears a stored demand and supply curve after a horizontal shift; `forecast/scenario.py`: scenario effects by season, day type and time of day, state balance table, and `fit_balance_price` (refuses below 24 months of state data).
+- Feature group `price_profile` in `features.build`; `config/scenarios.yaml`; migration 006 (`forecast.scenario`, table `scenario_effect`).
+- Not built: a capacity-addition pipeline and a fitted state-balance-to-price relation (one month of state data; KNOWN-GAPS). Scenarios are fixed sensitivity shifts, labelled as such everywhere.
+
+## Critical path (operations)
+
+`cli daily` → `forecast.cycle.daily`: `_refresh` (ingest prices and weather; failures are recorded, not fatal) → for each scheduled issue of the last `CATCH_UP_DAYS` that is missing (`cycle.has_issue`): `cycle.ensure_models` (train if the newest version is older than `max_model_age_days`) → `issue.issue` at the scheduled time → `cycle.check_and_alert` (`monitor.status.all_checks`: `freshness`, `dead_man`, `drift`; `monitor.alert.raise_alert`) → `cycle.record` (`job_run`).
+
+`cli cycle` → `forecast.cycle.cycle`: refresh → `cli.run_backtests` over `cycle_backtest_days` → `registry.promote` for each family (refusals are logged) → retrain → issue all four horizons → checks → `cycle.write_report` (`docs/reports/cycles/`).
+
+## What changed in Stage 6
+
+- `forecast/cycle.py`, `monitor/status.py`, `monitor/alert.py`, `store/backup.py`; migration 007 (`model_artifact`, `job_run`, `alert`); `config/monitor.yaml`, `config/holidays.yaml`.
+- CLI: `iexf daily`, `iexf cycle`, `iexf status`, `iexf backup`.
+- `.github/workflows/ingest.yml`, `daily-forecast.yml`, `cycle.yml`, `backup.yml`; `ops/jobs.yaml` and `ops/launchd/` (untested).
+
+## Web app (Stage 7)
+
+`web/` is a Next.js App Router project. `web/lib/db.ts` connects with `DATABASE_URL_READONLY` (role `iexf_web`, created by `ops/readonly-role.sql`: SELECT on the tables the pages need, read-only transactions). `web/lib/queries.ts` holds every SQL statement; `web/lib/shape.ts` holds pure display helpers with tests. The app never computes a forecast.
+
+| Route | Shows |
+|---|---|
+| `/` | Day-ahead DAM and GDAM, 96 blocks with the P10 to P90 range, against the outcome or the latest published day |
+| `/week` | Week-ahead by block and by day |
+| `/long` | Month-ahead and year-ahead: monthly curve, scenarios, month by hour table, scenario derivation, state balance |
+| `/accuracy` | Backtest results per model with the baseline beside them, champion by time of day, issued forecasts against outcomes, champion log |
+| `/health`, `/cycle/[id]` | Data freshness, latest issues, job runs, alerts; a cycle report as HTML |
+| `/api/forecast`, `/api/issues`, `/api/actuals`, `/api/accuracy`, `/api/registry`, `/api/health` | Read-only JSON |
+| `/api/export` | One CSV or Excel file per issue |
+
+Additional tables in the data model: `backtest_run`, `backtest_metric`, `model_version`, `model_artifact`, `champion`, `forecast`, `scenario_effect`, `job_run`, `alert` (see the migrations; `forecast`, `champion`, `model_version`, `model_artifact`, `scenario_effect` reject update and delete by trigger).
+
+## Schedule
+
+| Job | IST | Command |
+|---|---|---|
+| Ingest | several times a day | `iexf ingest prices`, `iexf ingest weather` |
+| Daily forecast | 09:02 | `iexf daily` |
+| Cycle | 1st and 16th | `iexf cycle` |
+| Backup | weekly | `iexf backup` |

@@ -265,11 +265,15 @@ def audit_leakage(
 
     For each audited issue the whole pipeline (features, training frame, fit,
     predict) is run on the real view and on a view corrupted after the issue time.
-    Returns the number of issues audited. Raises LeakageError on a difference.
+    Returns the number of issues audited (those with a forecast). Raises LeakageError
+    on a difference, or if no sampled issue had a forecast to compare.
     """
+    audited = 0
     for issue in issues:
         day = issue.astimezone(IST).date()
         clean = run(make_model(), view, market, horizon, day, day, train_days, feature_fn)
+        if clean.forecasts.is_empty():
+            continue  # the model issued nothing here (not enough history): nothing to compare
         dirty = run(
             make_model(),
             corrupt_after(view, issue),
@@ -281,11 +285,14 @@ def audit_leakage(
             feature_fn,
         )
         cols = [*KEY, "q10", "q50", "q90"]
-        if clean.forecasts.is_empty():
-            raise LeakageError(f"{market} {horizon}: no forecast at {issue.isoformat()} to audit")
-        if not clean.forecasts.select(cols).equals(dirty.forecasts.select(cols)):
+        if dirty.forecasts.is_empty() or not clean.forecasts.select(cols).equals(
+            dirty.forecasts.select(cols)
+        ):
             raise LeakageError(
                 f"{market} {horizon} forecast issued {issue.isoformat()} depends on data "
                 "that was not available at that time"
             )
-    return len(issues)
+        audited += 1
+    if issues and audited == 0:
+        raise LeakageError(f"{market} {horizon}: no sampled issue produced a forecast to audit")
+    return audited

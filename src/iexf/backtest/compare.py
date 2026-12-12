@@ -7,15 +7,14 @@ the regimes (season x day type x time of day) in which a model loses to the base
 
 from __future__ import annotations
 
-from functools import cache
 from pathlib import Path
 
 import polars as pl
 import psycopg
-import yaml
 
 from iexf.backtest import metrics
 from iexf.backtest.report import _md_table
+from iexf.features.build import seasons
 
 ROOT = Path(__file__).resolve().parents[3]
 SHOW = [
@@ -30,15 +29,6 @@ SHOW = [
     "cap_hit_rate",
 ]
 MIN_REGIME_ROWS = 500
-
-
-@cache
-def seasons() -> dict[int, str]:
-    spec = yaml.safe_load((ROOT / "config/seasons.yaml").read_text())["seasons"]
-    out = {m: name for name, months in spec.items() for m in months}
-    if sorted(out) != list(range(1, 13)):
-        raise ValueError("seasons must cover the twelve months exactly once")
-    return out
 
 
 def with_regime(f: pl.DataFrame) -> pl.DataFrame:

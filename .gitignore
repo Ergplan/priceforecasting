@@ -7,5 +7,5 @@ node_modules/
 .next/
 .ruff_cache/
 .pytest_cache/
-export/
+/export/
 *.zip

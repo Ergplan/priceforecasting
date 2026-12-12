@@ -27,12 +27,23 @@ GROUPS = {
     "calendar",
     "price_recent",
     "price_seasonal",
+    "price_profile",
     "rtm_recent",
     "weather_forecast",
     "weather_normal",
     "curve",
 }
 KEY = ["delivery_date", "block"]
+
+
+@cache
+def seasons() -> dict[int, str]:
+    """Month number -> season name, from config/seasons.yaml."""
+    spec = yaml.safe_load((ROOT / "config/seasons.yaml").read_text())["seasons"]
+    out = {m: name for name, months in spec.items() for m in months}
+    if sorted(out) != list(range(1, 13)):
+        raise ValueError("seasons must cover the twelve months exactly once")
+    return out
 
 
 @cache
@@ -44,8 +55,16 @@ def horizon_spec(name: str) -> dict:
 
 
 @cache
+def _extra_holidays() -> frozenset[date]:
+    """Dates added by hand in config/holidays.yaml (ISO dates under `extra`)."""
+    spec = yaml.safe_load((ROOT / "config/holidays.yaml").read_text()) or {}
+    return frozenset(date.fromisoformat(str(d)) for d in spec.get("extra") or [])
+
+
+@cache
 def _holidays(year: int) -> frozenset[date]:
-    return frozenset(holidays.country_holidays("IN", years=year).keys())
+    national = frozenset(holidays.country_holidays("IN", years=year).keys())
+    return national | frozenset(d for d in _extra_holidays() if d.year == year)
 
 
 def _targets(issue_time: datetime, spec: dict, market: str) -> pl.DataFrame:
@@ -192,6 +211,84 @@ def _price_seasonal(t: pl.DataFrame, p: pl.DataFrame, m: str) -> pl.DataFrame:
         )
         .join(prior, on=["ty", "tm", "block"], how="left")
         .drop("ty", "tm")
+    )
+
+
+def _price_profile(t: pl.DataFrame, p: pl.DataFrame, m: str) -> pl.DataFrame:
+    """The seasonal backbone for long horizons, from all history available at the issue.
+
+    `{m}_shape`: the mean ratio of a block's price to its day's mean over the last 365
+    days, for the target's season, day type and block (averages to 1 over a day; the
+    last year only, because the daily profile drifts as solar capacity grows).
+    `{m}_month_index`: the mean ratio of the target calendar month's price to the
+    trailing-year mean at the end of that month, over the years available.
+    `{m}_level28` and `{m}_index_now`: the level of the last 28 days and the mean index
+    of those same days, so a model can tell how far the present is from its seasonal norm.
+    """
+    name = m.lower()
+    p = _complete_days(p.filter(pl.col("market") == m))
+    if p.is_empty():
+        return t
+    latest = p["delivery_date"].max()
+    assert isinstance(latest, date)
+    season = pl.col("delivery_date").dt.month().replace_strict(seasons(), return_dtype=pl.String)
+    daily = (
+        p.group_by("delivery_date")
+        .agg(pl.col("price").mean().alias("day_mean"))
+        .sort("delivery_date")
+    )
+    shape = (
+        p.filter(pl.col("delivery_date") > latest - timedelta(days=365))
+        .join(daily.filter(pl.col("day_mean") > 0), on="delivery_date")
+        .with_columns(
+            season.alias("_season"),
+            (pl.col("delivery_date").dt.weekday() >= 6).cast(pl.Int8).alias("is_weekend"),
+        )
+        .group_by("_season", "is_weekend", "block")
+        .agg((pl.col("price") / pl.col("day_mean")).mean().alias(f"{name}_shape"))
+    )
+    # trailing 365-day mean at each day, where a (nearly) full year is behind it
+    trailing = daily.rolling("delivery_date", period="365d").agg(
+        pl.col("day_mean").mean().alias("year_mean"), pl.len().alias("_n")
+    )
+    monthly = (
+        daily.join(trailing, on="delivery_date")
+        .with_columns(pl.col("delivery_date").dt.truncate("1mo").alias("_month"))
+        .group_by("_month")
+        .agg(
+            pl.col("day_mean").mean().alias("month_mean"),
+            pl.len().alias("_days"),
+            pl.col("year_mean").last(),
+            pl.col("_n").last(),
+        )
+        .filter(
+            (pl.col("_days") == pl.col("_month").dt.month_end().dt.day()) & (pl.col("_n") >= 360)
+        )
+    )
+    index = (
+        monthly.with_columns(pl.col("_month").dt.month().alias("_m"))
+        .group_by("_m")
+        .agg((pl.col("month_mean") / pl.col("year_mean")).mean().alias(f"{name}_month_index"))
+    )
+    # the last 28 days, and the index those same days would have (they can span two months)
+    last28 = daily.filter(pl.col("delivery_date") > latest - timedelta(days=28)).with_columns(
+        pl.col("delivery_date").dt.month().alias("_m")
+    )
+    indexed = last28.join(index, on="_m", how="left")[f"{name}_month_index"]
+    complete = last28.height == 28 and indexed.null_count() == 0
+    return (
+        t.with_columns(season.alias("_season"), pl.col("delivery_date").dt.month().alias("_m"))
+        .join(shape, on=["_season", "is_weekend", "block"], how="left")
+        .join(index, on="_m", how="left")
+        .drop("_season", "_m")
+        .with_columns(
+            pl.lit(last28["day_mean"].mean() if complete else None, dtype=pl.Float64).alias(
+                f"{name}_level28"
+            ),
+            pl.lit(indexed.mean() if complete else None, dtype=pl.Float64).alias(
+                f"{name}_index_now"
+            ),
+        )
     )
 
 
@@ -352,6 +449,9 @@ def build(view: DataView, issue_time: datetime, horizon: str, market: str) -> pl
     if "price_seasonal" in groups:
         for m in ("DAM", "GDAM"):
             t = _price_seasonal(t, p, m)
+    if "price_profile" in groups:
+        for m in ("DAM", "GDAM"):
+            t = _price_profile(t, p, m)
     if "rtm_recent" in groups:
         t = _rtm_recent(t, p)
     if "weather_forecast" in groups:

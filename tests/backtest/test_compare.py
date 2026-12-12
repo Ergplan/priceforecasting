@@ -45,7 +45,7 @@ def _frame(bias_summer_peak: float) -> pl.DataFrame:
 
 
 def test_seasons_cover_the_year_and_regimes_are_labelled() -> None:
-    assert len(compare.seasons()) == 12
+    assert len(set(compare.seasons().values())) == 4
     f = compare.with_regime(_frame(100.0))
     row = f.filter(pl.col("delivery_date") == date(2024, 6, 1)).row(0, named=True)
     assert row["season"] == "monsoon" and row["day_type"] == "weekend"  # a Saturday

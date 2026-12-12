@@ -1,0 +1,19 @@
+# Monitoring thresholds. Times are judged in IST.
+freshness:
+  # newest delivery date in price_actual, in days relative to today: DAM and GDAM
+  # results for today are published yesterday afternoon, RTM runs through today.
+  price_lag_days: {DAM: 0, GDAM: 0, RTM: 1}
+  weather_forecast_max_age_hours: 36    # newest forecast run made available
+  weather_actual_max_age_days: 10       # reanalysis lags by about a week
+# Dead-man check: the newest issue of a horizon may be at most this old.
+issue_max_age_hours: {day_ahead: 26, week_ahead: 26, month_ahead: 408, year_ahead: 408}
+# Drift: alarm when the relative MAE of issued forecasts against the seasonal naive
+# over the trailing window exceeds the threshold.
+drift:
+  window_days: 14
+  rmae_threshold: 0.9
+  min_blocks: 480
+# A daily or cycle job trains a model version if the newest one is older than this.
+max_model_age_days: 16
+# The cycle job re-runs the backtest over this many days before promoting.
+cycle_backtest_days: 730

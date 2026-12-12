@@ -1,0 +1,4 @@
+# Holidays added to the national list of the `holidays` package (ISO dates).
+# A date added here changes the is_holiday feature for that day in training, backtest
+# and production alike; retrain (`iexf train`) after changing this file.
+extra: []

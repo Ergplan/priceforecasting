@@ -1,0 +1,24 @@
+name: daily-forecast
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "32 3 * * *"    # 09:02 IST: the issue time is 09:00 IST; a late start is still built as of 09:00
+concurrency:
+  group: iexf-jobs   # one model-training or ingestion job at a time
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SMTP_URL: ${{ secrets.SMTP_URL }}
+      ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+      IEXF_USER_AGENT: ${{ vars.IEXF_USER_AGENT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --no-dev
+      - run: uv run iexf daily
+      - run: uv run iexf status
+        if: always()

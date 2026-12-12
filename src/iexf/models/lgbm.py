@@ -36,7 +36,7 @@ PARAMS = {
     "subsample": 0.8,
     "subsample_freq": 1,
     "colsample_bytree": 0.8,
-    "n_jobs": 2,
+    "n_jobs": 4,
     "verbose": -1,
     "deterministic": True,
     "force_row_wise": True,

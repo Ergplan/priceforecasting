@@ -29,3 +29,10 @@
 | 2026-12-12 | Cap handling: a classifier gives P(block clears at cap); each quantile above 1 minus that probability is set to the cap | Agent |
 | 2026-12-12 | Primary metric for promotion: relative MAE against the seasonal naive over the whole backtest window; the champion table is an append-only log | Agent |
 | 2026-12-12 | Models are refitted on the 1st and 16th on a trailing 365 days of issues | Agent |
+| 2026-12-12 | Long-horizon model is a seasonal curve (recent level, de-seasonalised, times a seasonal block shape); it is promoted only if it beats the seasonal naive in the rolling backtest | Agent |
+| 2026-12-12 | Scenarios are fixed sensitivity shifts (plus or minus 10% of cleared volume on supply or demand) priced by re-clearing stored curves, because one month of state data cannot support a fitted balance-to-price relation | Agent |
+| 2026-12-12 | Fitted models are stored in the database (`model_artifact`), so a job runner needs no shared disk | Agent |
+| 2026-12-12 | One model job at a time on every runner (shared workflow concurrency group); parallel training was slower and ran out of memory | Agent |
+| 2026-12-12 | `iexf daily` makes up scheduled issues of the last three days only; older gaps remain gaps | Agent |
+| 2026-12-12 | The web app connects as `iexf_web` (SELECT on named tables, read-only transactions); no access to raw file paths, model artifacts or the audit log | Agent |
+| 2026-12-12 | Extra holidays are added in `config/holidays.yaml` on top of the national list | Agent |

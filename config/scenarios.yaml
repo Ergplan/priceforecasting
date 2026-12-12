@@ -1,0 +1,35 @@
+# Supply and demand scenarios for the month-ahead and year-ahead curves.
+#
+# Each scenario shifts what the exchange sees, as a share of the volume cleared in
+# each block: demand_shift (purchase side) and supply_shift (sell side). The price
+# effect is found by re-clearing historical demand and supply curves with those
+# shifts (models/reclear.py), per season and time-of-day band.
+#
+# STATUS: these are sensitivity cases, not forecasts of the power system. The
+# state-wise demand and supply projections and the capacity pipeline that should
+# drive them are not loaded yet (docs/KNOWN-GAPS.md). Replace the shares with
+# numbers derived from those tables when they exist; no code change is needed.
+scenarios:
+  base:
+    description: The seasonal curve as fitted; no shift
+    demand_shift: 0.0
+    supply_shift: 0.0
+  high_supply:
+    description: Sell-side volume 10% higher than cleared (faster commissioning, good wind and hydro)
+    demand_shift: 0.0
+    supply_shift: 0.10
+  low_supply:
+    description: Sell-side volume 10% lower than cleared (slippage, outages, poor monsoon)
+    demand_shift: 0.0
+    supply_shift: -0.10
+  high_demand:
+    description: Purchase-side volume 10% higher than cleared (hot season, strong growth)
+    demand_shift: 0.10
+    supply_shift: 0.0
+  low_demand:
+    description: Purchase-side volume 10% lower than cleared (mild weather, weak growth)
+    demand_shift: -0.10
+    supply_shift: 0.0
+# A season and band needs at least this many re-cleared blocks before its scenario
+# effect is used; below it the scenario is reported as not available there.
+min_blocks: 40

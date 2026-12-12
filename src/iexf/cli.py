@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -10,7 +11,7 @@ from pathlib import Path
 from iexf.monitor import watch
 
 ROOT = Path(__file__).resolve().parents[2]
-NOT_BUILT = {"cycle": 6, "status": 6}
+NOT_BUILT: dict[str, int] = {}
 PRICE_MARKETS = ("DAM", "GDAM", "RTM")
 CURVE_MARKETS = ("DAM", "GDAM")
 
@@ -67,6 +68,9 @@ def _features(args: argparse.Namespace) -> int:
     return 0
 
 
+TRAIN_DAYS = {"month_ahead": 730, "year_ahead": 730}  # issues a model is fitted on
+
+
 def _models(market: str, horizon: str, names: list[str] | None) -> list:
     """The model set for a market and horizon: the baseline always runs (invariant 6)."""
     from iexf.models.baseline import SeasonalNaive
@@ -78,49 +82,197 @@ def _models(market: str, horizon: str, names: list[str] | None) -> list:
         out += [LgbmQuantile(market, horizon), Lear(market, horizon)]
         if market == "GDAM":
             out.append(LgbmSpread(market, horizon))
+    else:
+        from iexf.models.seasonal_curve import SeasonalCurve
+
+        out.append(SeasonalCurve(market, horizon))
     if names:
         out = [m for m in out if m.name in names or m.name == "seasonal_naive"]
     return out
 
 
-def _backtest(args: argparse.Namespace) -> int:
-    from iexf import features
+def run_backtests(conn, view, markets, horizons, since, to, names=None, audit=True) -> None:
+    """Backtest the model set of each market and horizon and write the reports."""
     from iexf.backtest import harness, report
     from iexf.models import ensemble
-    from iexf.store import db
 
     out_dir, data_dir = ROOT / "docs/reports/backtests", ROOT / "data/backtests"
+    for market in markets:
+        for horizon in horizons:
+            models = _models(market, horizon, names)
+            train_days = TRAIN_DAYS.get(horizon, 365)
+            results = harness.run_many(
+                models, view, market, horizon, since, to, train_days, log=print
+            )
+            members = [r for r in results if r.model in ensemble.MEMBERS]
+            if len(members) == len(ensemble.MEMBERS):
+                results.append(ensemble.combine(members))
+            audited = 0
+            if audit:
+                issues = harness.issue_times(horizon, since, to)
+                sample = issues[:: max(1, len(issues) // 5)][:5]
+                audits = [
+                    harness.audit_leakage(
+                        lambda m=market, h=horizon, i=i: _models(m, h, names)[i],
+                        view,
+                        market,
+                        horizon,
+                        sample,
+                        60 if train_days == 365 else 365,
+                    )
+                    for i in range(len(models))
+                ]
+                audited = min(audits)
+            for result in results:
+                if result.forecasts.is_empty():
+                    print(f"{market} {horizon} {result.model}: no forecast in the window")
+                    continue
+                run_id, path = report.write(result, out_dir, data_dir, conn, audited)
+                print(
+                    f"{market} {horizon} {result.model}: run {run_id}, leakage audit on "
+                    f"{audited} issues, {path.name}"
+                )
+
+
+def _backtest(args: argparse.Namespace) -> int:
+    from iexf import features
+    from iexf.backtest import harness
+    from iexf.store import db
+
     with db.connect() as conn:
         db.migrate(conn)
         view = features.DataView.load(conn, ROOT / "config/weather_points.yaml")
-        for market in args.market or ("DAM", "GDAM"):
-            for horizon in args.horizon or tuple(harness.schedule_spec()["schedule"]):
-                models = _models(market, horizon, args.model)
-                results = harness.run_many(
-                    models, view, market, horizon, args.since, args.to, log=print
-                )
-                members = [r for r in results if r.model in ensemble.MEMBERS]
-                if len(members) == len(ensemble.MEMBERS):
-                    results.append(ensemble.combine(members))
-                audited = 0
-                if not args.no_audit:
-                    issues = harness.issue_times(horizon, args.since, args.to)
-                    sample = issues[:: max(1, len(issues) // 5)][:5]
-                    for i in range(len(models)):
-                        audited = harness.audit_leakage(
-                            lambda m=market, h=horizon, i=i: _models(m, h, args.model)[i],
-                            view,
-                            market,
-                            horizon,
-                            sample,
-                        )
-                for result in results:
-                    run_id, path = report.write(result, out_dir, data_dir, conn, audited)
-                    print(
-                        f"{market} {horizon} {result.model}: run {run_id}, leakage audit on "
-                        f"{audited} issues, {path.name}"
-                    )
+        run_backtests(
+            conn,
+            view,
+            args.market or ("DAM", "GDAM"),
+            args.horizon or tuple(harness.schedule_spec()["schedule"]),
+            args.since,
+            args.to,
+            args.model,
+            not args.no_audit,
+        )
     return 0
+
+
+def _refresh(conn) -> None:
+    """Fetch what has been published since the last run: prices and weather.
+
+    Every source is tried even if an earlier one fails; the failures are raised together
+    at the end so the caller can record them and still issue (flagged) forecasts."""
+    from iexf.ingest import iex, weather
+
+    today = datetime.now(iex.IST).date()
+    errors = []
+    for market in PRICE_MARKETS:
+        try:
+            iex.ingest_prices(conn, market, today - timedelta(days=7), today + timedelta(days=1))
+        except Exception as exc:
+            errors.append(f"prices {market}: {exc}")
+    try:
+        weather.ingest_weather(
+            conn, ROOT / "config/weather_points.yaml", today - timedelta(days=14), today
+        )
+    except Exception as exc:
+        errors.append(f"weather: {exc}")
+    if errors:
+        raise RuntimeError("; ".join(errors))
+
+
+def _rebacktest(conn, view) -> list[str]:
+    """Backtest the trailing window, then offer each family for promotion, best first."""
+    from iexf.backtest import compare, harness
+    from iexf.ingest.iex import IST
+    from iexf.monitor import status
+    from iexf.registry import registry
+
+    today = datetime.now(IST).date()
+    since = today - timedelta(days=status.spec()["cycle_backtest_days"])
+    horizons = tuple(harness.schedule_spec()["schedule"])
+    run_backtests(conn, view, ("DAM", "GDAM"), horizons, since, today - timedelta(days=1))
+    notes = []
+    for market in ("DAM", "GDAM"):
+        for horizon in horizons:
+            compare.write(
+                conn, market, horizon, ROOT / "data/backtests", ROOT / "docs/reports/backtests"
+            )
+            runs = [
+                r
+                for model in compare.latest_runs(conn, market, horizon)
+                if model != registry.BASELINE
+                and (r := registry.latest_run(conn, market, horizon, model)) is not None
+            ]
+            for run in sorted(runs, key=lambda r: r.rmae):
+                try:
+                    out = registry.promote(conn, market, horizon, run.model)
+                    notes.append(f"{market} {horizon}: {out['family']} promoted, {out['reason']}")
+                    break
+                except registry.PromotionRefused as exc:
+                    notes.append(f"{market} {horizon}: {run.model} refused, {exc}")
+    return notes
+
+
+def _daily(args: argparse.Namespace) -> int:
+    from iexf.forecast import cycle
+    from iexf.ingest.iex import IST
+    from iexf.store import db
+
+    now = _aware(args.now) if args.now else datetime.now(IST)
+    with db.connect() as conn:
+        db.migrate(conn)
+        refresh = None if args.no_refresh else _refresh
+        if args.job == "daily":
+            out = cycle.daily(conn, now, cycle.default_view, refresh)
+        else:
+            out = cycle.cycle(
+                conn,
+                now,
+                cycle.default_view,
+                refresh,
+                None if args.no_backtest else _rebacktest,
+                ROOT / "docs/reports/cycles",
+            )
+    for i in out["issues"]:
+        print(f"{i['market']} {i['horizon']}: {i['status']} {i.get('why', '')}")
+    for note in out.get("promotions", []):
+        print(note)
+    if out["failed_checks"]:
+        print("failed checks:", ", ".join(out["failed_checks"]))
+    return 0 if all(i["status"] != "missed" for i in out["issues"]) else 1
+
+
+def _backup(args: argparse.Namespace) -> int:
+    from iexf.store import backup
+
+    path = backup.dump(os.environ["DATABASE_URL"], args.out)
+    print(f"backup written: {path} ({path.stat().st_size:,} bytes)")
+    return 0
+
+
+def _aware(value: datetime) -> datetime:
+    from iexf.ingest.iex import IST
+
+    return value if value.tzinfo else value.replace(tzinfo=IST)
+
+
+def _status(args: argparse.Namespace) -> int:
+    from iexf.ingest.iex import IST
+    from iexf.monitor import status
+    from iexf.store import db
+
+    now = _aware(args.now) if args.now else datetime.now(IST)
+    with db.connect() as conn:
+        checks = status.all_checks(conn, now)
+        for c in checks:
+            print(f"{'ok  ' if c.ok else 'FAIL'} {c.kind:13} {c.name:22} {c.detail}")
+        for t in status.tracking(conn, now):
+            rmae = f"{t['rmae']:.3f}" if t["rmae"] is not None else "n/a"
+            print(
+                f"track {t['market']} {t['horizon']}: MAE {t['mae']:,.0f} vs naive "
+                f"{t['naive_mae']:,.0f} (relative {rmae}) on {t['blocks']} blocks, "
+                f"{t['degraded_share']:.0%} degraded"
+            )
+    return 0 if all(c.ok for c in checks) else 1
 
 
 def _quality(_: argparse.Namespace) -> int:
@@ -198,7 +350,7 @@ def _issue_time(args: argparse.Namespace) -> datetime:
     from iexf.ingest.iex import IST
 
     if args.issue:
-        return args.issue if args.issue.tzinfo else args.issue.replace(tzinfo=IST)
+        return _aware(args.issue)
     now = datetime.now(IST)
     scheduled = now.replace(
         hour=harness.schedule_spec()["issue_hour"], minute=0, second=0, microsecond=0
@@ -226,7 +378,7 @@ def _train(args: argparse.Namespace) -> int:
                     dict.fromkeys([registry.BASELINE, *([champ["family"]] if champ else [])])
                 )
                 for family in families:
-                    vid = fc.train(conn, view, market, horizon, family, when, ROOT / "data/models")
+                    vid = fc.train(conn, view, market, horizon, family, when)
                     print(f"{market} {horizon}: trained {vid}")
     return 0
 
@@ -242,9 +394,7 @@ def _forecast(args: argparse.Namespace) -> int:
         view = features.DataView.load(conn, ROOT / "config/weather_points.yaml")
         for market in args.market or ("DAM", "GDAM"):
             for horizon in args.horizon or SHORT:
-                out = fc.issue(
-                    conn, view, market, horizon, when, ROOT / "data/models", ROOT / "data/snapshots"
-                )
+                out = fc.issue(conn, view, market, horizon, when, ROOT / "data/snapshots")
                 print(
                     f"{market} {horizon} issued {when.isoformat()}: {out['blocks']} blocks from "
                     f"{out['family']}, {out['missing']} not issued, "
@@ -286,6 +436,8 @@ def _compare(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # LightGBM threads busy-wait by default; two jobs on one machine then starve each other.
+    os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")
     parser = argparse.ArgumentParser(prog="iexf")
     sub = parser.add_subparsers(dest="command", required=True)
     w = sub.add_parser("watch", help="re-run all checks on every save")
@@ -328,7 +480,7 @@ def main(argv: list[str] | None = None) -> int:
     ):
         c = sub.add_parser(name, help=text)
         c.add_argument("--market", action="append", choices=("DAM", "GDAM"))
-        c.add_argument("--horizon", action="append", choices=SHORT)
+        c.add_argument("--horizon", action="append", choices=(*SHORT, "month_ahead", "year_ahead"))
         if name != "compare":
             c.add_argument("--issue", type=datetime.fromisoformat, help="IST if no offset")
         if name == "train":
@@ -340,6 +492,22 @@ def main(argv: list[str] | None = None) -> int:
     pr.add_argument("--family")
     pr.add_argument("--revert", metavar="WHY", help="undo the last promotion")
     pr.set_defaults(func=_promote)
+    for job, text in (
+        ("daily", "refresh data, then issue day-ahead and week-ahead (idempotent)"),
+        ("cycle", "15-day cycle: refresh, backtest, promote, retrain, issue all horizons, report"),
+    ):
+        c = sub.add_parser(job, help=text)
+        c.add_argument("--now", type=datetime.fromisoformat, help="run as of this time (IST)")
+        c.add_argument("--no-refresh", action="store_true", help="do not fetch new data")
+        if job == "cycle":
+            c.add_argument("--no-backtest", action="store_true", help="skip backtest and promotion")
+        c.set_defaults(func=_daily, job=job)
+    bk = sub.add_parser("backup", help="pg_dump the database (custom format)")
+    bk.add_argument("--out", type=Path, default=ROOT / "var/backups")
+    bk.set_defaults(func=_backup)
+    st = sub.add_parser("status", help="data freshness, missed issues, drift; exit 1 on a failure")
+    st.add_argument("--now", type=datetime.fromisoformat)
+    st.set_defaults(func=_status)
     for name, stage in NOT_BUILT.items():
         sub.add_parser(name, help=f"built in Stage {stage}")
     args = parser.parse_args(argv)

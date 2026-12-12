@@ -1,4 +1,4 @@
-"""Continuous checks: lint, format, types, tests. Writes var/watch-status.json."""
+"""Continuous checks (lint, format, types, tests, web checks); writes var/watch-status.json."""
 
 from __future__ import annotations
 
@@ -10,19 +10,27 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 STATUS = ROOT / "var" / "watch-status.json"
-WATCHED = ("src", "tests", "config", "pyproject.toml")
+WATCHED = ("src", "tests", "config", "pyproject.toml", "web/app", "web/lib", "web/components")
 CHECKS: dict[str, list[str]] = {
     "ruff": ["ruff", "check", "."],
     "format": ["ruff", "format", "--check", "."],
     "pyright": ["pyright"],
     "pytest": ["pytest", "-q"],
 }
+# Run inside web/ once its dependencies are installed (`npm install`); CI always runs them.
+WEB_CHECKS: dict[str, list[str]] = {
+    "web-typecheck": ["npm", "run", "--silent", "typecheck"],
+    "web-test": ["npm", "run", "--silent", "test"],
+}
 
 
 def run_checks() -> dict:
     results = {}
-    for name, cmd in CHECKS.items():
-        proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    jobs = [(name, cmd, ROOT) for name, cmd in CHECKS.items()]
+    if (ROOT / "web" / "node_modules").is_dir():
+        jobs += [(name, cmd, ROOT / "web") for name, cmd in WEB_CHECKS.items()]
+    for name, cmd, cwd in jobs:
+        proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
         tail = (proc.stdout + proc.stderr).strip().splitlines()[-15:]
         results[name] = {"ok": proc.returncode == 0, "tail": tail}
     status = {
