@@ -126,3 +126,22 @@ def test_a_failed_refresh_is_recorded_and_the_forecast_is_still_issued(conn, vie
         "SELECT count(*) FROM alert WHERE subject = 'data refresh failed' AND body LIKE '%%429%%'"
     ).fetchone() == (1,)
     assert conn.execute("SELECT summary->>'refresh_error' FROM job_run").fetchone()[0]
+
+
+def test_a_short_horizon_issue_is_not_made_once_its_outcome_is_published(
+    conn, view, monkeypatch
+) -> None:
+    from tests.monitor.test_status import load_prices
+
+    # results for the 11th (the day-ahead target of the issue on the 10th) are in the store
+    load_prices(conn, (DAY + timedelta(days=1)).date(), (DAY + timedelta(days=1)).date(), ("DAM",))
+    monkeypatch.setattr(cycle, "CATCH_UP_DAYS", 0)
+    out = cycle.daily(conn, DAY + timedelta(hours=10), lambda _c: view)
+    by = {(i["market"], i["horizon"]): i for i in out["issues"]}
+    assert by[("DAM", "day_ahead")]["status"] == "missed"
+    assert "already published" in by[("DAM", "day_ahead")]["why"]
+    assert by[("GDAM", "day_ahead")]["status"] == "issued"  # its results are not out
+    assert by[("DAM", "week_ahead")]["status"] == "issued"  # first target is the 12th
+    assert conn.execute(
+        "SELECT count(*) FROM forecast WHERE market = 'DAM' AND horizon = 'day_ahead'"
+    ).fetchone() == (0,)

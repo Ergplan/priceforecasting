@@ -47,6 +47,7 @@ def add_forecast(
     day: date,
     value: float,
     degraded: bool = False,
+    created: datetime | None = None,
 ) -> None:
     registry.register_version(
         conn,
@@ -66,9 +67,12 @@ def add_forecast(
     with conn.cursor() as cur:
         cur.executemany(
             "INSERT INTO forecast (issue_time, market, delivery_date, block, horizon, quantile,"
-            " value, model_version, data_snapshot_id, degraded_flag) "
-            "VALUES (%s,%s,%s,%s,%s,0.5,%s,'v1','s',%s)",
-            [(issue, market, day, b, horizon, value + 10 * b, degraded) for b in range(1, 97)],
+            " value, model_version, data_snapshot_id, degraded_flag, created_at) "
+            "VALUES (%s,%s,%s,%s,%s,0.5,%s,'v1','s',%s,%s)",
+            [
+                (issue, market, day, b, horizon, value + 10 * b, degraded, created or issue)
+                for b in range(1, 97)
+            ],
         )
 
 
@@ -146,3 +150,24 @@ def test_alert_is_recorded_even_when_email_is_not_configured(conn, monkeypatch) 
     sent = []
     monkeypatch.setattr(alert, "_send_email", lambda s, b: sent.append(s) or True)
     assert alert.raise_alert(conn, "stale_data", "prices DAM", "old") is True and sent
+
+
+def test_a_forecast_written_after_its_outcome_was_published_is_not_scored(conn) -> None:
+    load_prices(conn, date(2024, 6, 1), date(2024, 6, 15), markets=("DAM",))
+    day = date(2024, 6, 14)
+    issue = datetime(2024, 6, 13, 9, 0, tzinfo=IST)
+    # written the evening of the 13th, after the results for the 14th came out at 16:00
+    add_forecast(conn, "DAM", "day_ahead", issue, day, 3000, created=issue + timedelta(hours=10))
+    assert status.tracking(conn, NOW) == []
+
+
+def test_alert_text_is_stored_without_credentials(conn, monkeypatch) -> None:
+    monkeypatch.delenv("SMTP_URL", raising=False)
+    alert.raise_alert(
+        conn,
+        "stale_data",
+        "refresh failed",
+        "GET https://example.test/v1?lat=1&apikey=SECRET123 and postgresql://u:PW9@host/db",
+    )
+    body = conn.execute("SELECT body FROM alert").fetchone()[0]
+    assert "SECRET123" not in body and "PW9" not in body and "apikey=***" in body

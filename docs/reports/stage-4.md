@@ -26,7 +26,7 @@ Day ahead, 1,076 daily issues, 2024-01-01 to 2026-12-11 (103,296 blocks):
 | GDAM | Ensemble | 478 | 1,007 | 0.475 | 77.8% |
 | GDAM | Linear | 547 | 1,007 | 0.543 | 76.0% |
 
-Week ahead (delivery days 2 to 8 after issue), 741 daily issues, 2024-12-01 to 2026-12-11 (495,264 blocks):
+Week ahead (delivery days 2 to 8 after issue), 741 daily issues, 2024-12-01 to 2026-12-11 (495,264 blocks with a published outcome; the last issues have targets that are not out yet):
 
 | Market | Model | MAE | Baseline MAE | Relative MAE | Coverage |
 |---|---|---|---|---|---|
@@ -62,13 +62,13 @@ By season (DAM day ahead, relative MAE): summer 0.41, monsoon 0.46, post-monsoon
 ## Checks
 
 - Tests for: quantile non-crossing, bounds from `market_rule`, determinism for a fixed seed and data snapshot, promotion refusing a model that loses to the baseline, the forecast trigger rejecting update and delete.
-- Leakage audit passed for every backtest above: five sampled issues per model were re-issued on a copy of the data corrupted after the issue time, with identical output.
-- Full suite at stage close: see the final check in the Stage 7 report (one combined run).
+- Leakage audit passed for every backtest above: for five sampled issue times per model, the backtest path (features, training frame, fit, predict) was run again on a copy of the data corrupted after the issue time and gave identical output. The audit refits on a shorter training window (60 days) than the scored run (365), and it covers the backtest path, not the production extras (week-ahead join, scenarios).
+- Full suite: see "Final check" in the Stage 7 report (one combined run after all stages).
 
 ## Deviations from the stage prompt
 
 1. **Area prices are not built.** There is no area price history (IEX area prices were not found in the scraped pages; KNOWN-GAPS 1 and 35). Only the national unconstrained MCP is forecast.
-2. Week-ahead backtests cover 24 months, not the full day-ahead window, and omit the spread variant, to fit the session's compute. Day-ahead reports were produced with two threads, later runs with four; the results do not depend on the thread count (deterministic mode).
+2. Week-ahead backtests cover 24 months, not the full day-ahead window, and omit the spread variant, to fit the session's compute.
 3. Hyperparameters are fixed defaults, not tuned.
 
 ## Weaknesses to know about

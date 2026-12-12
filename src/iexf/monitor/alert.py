@@ -7,6 +7,7 @@ a comma-separated list. Both come from the environment only.
 from __future__ import annotations
 
 import os
+import re
 import smtplib
 from email.message import EmailMessage
 from urllib.parse import unquote, urlparse
@@ -34,11 +35,20 @@ def _send_email(subject: str, body: str) -> bool:
     return True
 
 
+_SECRET = re.compile(r"(?i)((?:apikey|api_key|token|password)=)[^&\s]+|(://[^/\s:@]+:)[^@\s]+(@)")
+
+
+def redact(text: str) -> str:
+    """Remove credentials from text that will be stored, mailed or shown."""
+    return _SECRET.sub(lambda m: f"{m.group(1) or m.group(2)}***{m.group(3) or ''}", text)
+
+
 def raise_alert(conn: psycopg.Connection, kind: str, subject: str, body: str) -> bool:
     """Record an alert and try to email it. Returns whether the email went out."""
+    subject, body = redact(subject), redact(body)
     try:
         emailed = _send_email(subject, body)
-    except (OSError, smtplib.SMTPException) as exc:
+    except Exception as exc:  # an alert that cannot be mailed must not stop the job
         emailed = False
         body += f"\n\n(email not sent: {type(exc).__name__})"
     conn.execute(

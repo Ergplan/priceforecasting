@@ -29,9 +29,9 @@ An alert is a row in the `alert` table, shown on the "Data and jobs" page, and a
 | Kind | Meaning | What to do |
 |---|---|---|
 | `stale_data` | The newest IEX prices or weather are older than `config/monitor.yaml` allows. DAM and GDAM prices for a delivery day are expected the afternoon before | Run `iexf ingest prices --market DAM` (or GDAM, RTM) or `iexf ingest weather`. If IEX returns a login wall, CAPTCHA or block, stop: do not work around it. The next forecast is still issued, flagged degraded |
-| `missed_issue` | A horizon has no issue within its allowed age (26 hours for day and week ahead, 17 days for month and year ahead) | Run `iexf daily`; it makes up scheduled issues of the last three days using only data available at their scheduled time. Older gaps stay gaps |
+| `missed_issue` | A horizon has no issue within its allowed age (26 hours for day and week ahead, 17 days for month and year ahead) | Run `iexf daily`; it makes up scheduled issues of the last three days using only data available at their scheduled time. A day-ahead or week-ahead issue whose first target day is already published is not made (it would not be a forecast) and stays recorded as missed. Older gaps stay gaps |
 | `degraded` | A forecast was issued with an input missing (for example weather coverage below the minimum). The forecast row carries `degraded_flag` | Fix the source, then leave the issue as it is. The next issue will be clean. Forecast rows are never edited |
-| `drift` | Over the trailing 14 days the issued day-ahead forecasts did no better than 0.9 times the seasonal-naive error | Look at the Accuracy page. Run `iexf cycle` to re-backtest and retrain. If a champion is now worse than its predecessor, roll it back (section 6) |
+| `drift` | Over the trailing 14 days the issued forecasts' error relative to the seasonal naive exceeded 1.5 times the champion's backtest value (limit never above 1.15) | Look at the Accuracy page. Run `iexf cycle` to re-backtest and retrain. If a champion is now worse than its predecessor, roll it back (section 6) |
 | `job_failed` | A daily or cycle job raised an error; the alert body has the message | Read the workflow log, fix, re-run the job. Jobs are idempotent |
 
 ## 3. Re-run a day

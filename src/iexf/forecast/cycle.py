@@ -75,6 +75,25 @@ def ensure_models(
     return trained
 
 
+FIRST_LEAD = {"day_ahead": 1, "week_ahead": 2}
+
+
+def outcome_published(conn: psycopg.Connection, market: str, horizon: str, when: datetime) -> bool:
+    """Whether the first delivery day a short-horizon issue would forecast already has
+    published prices. Such an issue can no longer be made as a forecast; it is recorded
+    as missed, not back-filled. Long horizons are issued late: at most the first days of
+    hundreds are known, and scoring only counts rows written before their outcome."""
+    if horizon not in FIRST_LEAD:
+        return False
+    first = when.astimezone(IST).date() + timedelta(days=FIRST_LEAD[horizon])
+    row = conn.execute(
+        "SELECT 1 FROM price_actual WHERE market = %s AND area = 'ALL' AND delivery_date = %s "
+        "LIMIT 1",
+        (market, first),
+    ).fetchone()
+    return row is not None
+
+
 def issue_all(
     conn: psycopg.Connection,
     view: DataView,
@@ -100,10 +119,12 @@ def issue_all(
                 out.append({**item, "status": "already issued"})
                 continue
             try:
+                if outcome_published(conn, market, horizon, when):
+                    raise ValueError("the results of the first target day are already published")
                 item["trained"] = ensure_models(conn, view, market, horizon, when, retrain)
                 res = fc.issue(conn, view, market, horizon, when, snapshot_dir)
             except Exception as exc:  # one failed issue must not stop the others
-                out.append({**item, "status": "missed", "why": str(exc)})
+                out.append({**item, "status": "missed", "why": alert.redact(str(exc))})
                 alert.raise_alert(
                     conn,
                     "missed_issue",
@@ -152,7 +173,7 @@ def safe_refresh(
         refresh(conn)
     except Exception as exc:
         alert.raise_alert(conn, "stale_data", "data refresh failed", str(exc))
-        return str(exc)
+        return alert.redact(str(exc))
     return None
 
 

@@ -7,11 +7,13 @@ freshness:
   weather_actual_max_age_days: 10       # reanalysis lags by about a week
 # Dead-man check: the newest issue of a horizon may be at most this old.
 issue_max_age_hours: {day_ahead: 26, week_ahead: 26, month_ahead: 408, year_ahead: 408}
-# Drift: alarm when the relative MAE of issued forecasts against the seasonal naive
-# over the trailing window exceeds the threshold.
+# Drift: alarm when the relative MAE of issued forecasts against the seasonal naive over
+# the trailing window exceeds the champion's backtest relative MAE times rmae_factor
+# (never above rmae_ceiling). Only forecasts written before their outcome was public count.
 drift:
   window_days: 14
-  rmae_threshold: 0.9
+  rmae_factor: 1.5
+  rmae_ceiling: 1.15
   min_blocks: 480
 # A daily or cycle job trains a model version if the newest one is older than this.
 max_model_age_days: 16

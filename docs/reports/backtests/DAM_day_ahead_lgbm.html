@@ -1,6 +1,6 @@
 <!doctype html><meta charset='utf-8'><title>Backtest: lgbm, DAM, day_ahead</title><pre style='font:14px/1.5 ui-monospace,monospace;padding:2rem'># Backtest: lgbm, DAM, day_ahead
 
-Run `3a019bbd76ec`. Issues 2024-01-01 to 2026-12-11 (1076 issues, 71 refits). 103,296 block forecasts, of which 103,296 have a known outcome and are scored. Prices in Rs/MWh. All figures are out of sample.
+Run `c753f30e4a92`. Issues 2024-01-01 to 2026-12-11 (1076 issues, 71 refits). 103,296 block forecasts, of which 103,296 have a known outcome and are scored. Prices in Rs/MWh. All figures are out of sample.
 
 Scheduled issues with no forecast (not enough history): 0. Leakage audit: passed on 5 sampled issues.
 
@@ -10,20 +10,20 @@ Scheduled issues with no forecast (not enough history): 0. Leakage audit: passed
 
 | n | mae | naive_mae | rmae | rmse | smape | pinball_50 | coverage_10_90 | n_at_cap | cap_hit_rate |
 |---|---|---|---|---|---|---|---|---|---|
-| 103,296 | 484 | 1,031 | 0.469 | 987 | 0.136 | 242 | 0.742 | 18,730 | 0.964 |
+| 103,296 | 485 | 1,031 | 0.470 | 988 | 0.137 | 242 | 0.821 | 18,730 | 0.968 |
 
 ## By time of day
 
 | block_group | n | mae | naive_mae | rmae | rmse | smape | pinball_50 | coverage_10_90 | n_at_cap | cap_hit_rate |
 |---|---|---|---|---|---|---|---|---|---|---|
-| evening_peak | 21,520 | 648 | 1,297 | 0.500 | 1,326 | 0.112 | 324 | 0.810 | 8,443 | 0.975 |
-| morning | 12,912 | 530 | 1,091 | 0.485 | 985 | 0.128 | 265 | 0.759 | 2,054 | 0.962 |
-| night | 34,432 | 478 | 1,243 | 0.385 | 1,051 | 0.098 | 239 | 0.755 | 7,527 | 0.951 |
-| solar | 34,432 | 370 | 631 | 0.587 | 597 | 0.194 | 185 | 0.678 | 706 | 0.960 |
+| evening_peak | 21,520 | 649 | 1,297 | 0.500 | 1,327 | 0.112 | 324 | 0.860 | 8,443 | 0.979 |
+| morning | 12,912 | 530 | 1,091 | 0.486 | 985 | 0.128 | 265 | 0.835 | 2,054 | 0.968 |
+| night | 34,432 | 479 | 1,243 | 0.385 | 1,051 | 0.098 | 239 | 0.818 | 7,527 | 0.956 |
+| solar | 34,432 | 371 | 631 | 0.587 | 597 | 0.194 | 185 | 0.793 | 706 | 0.955 |
 
 ## By lead day
 
 | lead | n | mae | naive_mae | rmae | rmse | smape | pinball_50 | coverage_10_90 | n_at_cap | cap_hit_rate |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 103,296 | 484 | 1,031 | 0.469 | 987 | 0.136 | 242 | 0.742 | 18,730 | 0.964 |
+| 1 | 103,296 | 485 | 1,031 | 0.470 | 988 | 0.137 | 242 | 0.821 | 18,730 | 0.968 |
 </pre>

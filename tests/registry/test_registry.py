@@ -60,3 +60,29 @@ def test_champion_must_be_beaten_and_promotion_is_logged_and_reversible(conn) ->
         conn.execute("DELETE FROM champion")
     with pytest.raises(psycopg.errors.RaiseException, match="immutable"):
         conn.execute("UPDATE champion SET family = 'x'")
+
+
+def test_challenger_is_judged_against_the_champions_newest_backtest(conn) -> None:
+    add_run(conn, "r1", "seasonal_naive", 1.0)
+    add_run(conn, "r2", "lear", 0.95)
+    registry.promote(conn, "DAM", "day_ahead", "lear")
+    # a new round over the same issues: the champion improved to 0.88, the challenger got 0.90
+    add_run(conn, "r3", "seasonal_naive", 1.0)
+    add_run(conn, "r4", "lear", 0.88)
+    add_run(conn, "r5", "lgbm", 0.90)
+    with pytest.raises(registry.PromotionRefused, match="0.880"):
+        registry.promote(conn, "DAM", "day_ahead", "lgbm")
+
+
+def test_a_champion_that_no_longer_beats_the_baseline_is_demoted(conn) -> None:
+    add_run(conn, "r6", "seasonal_naive", 1.0)
+    add_run(conn, "r7", "lgbm", 0.9)
+    registry.promote(conn, "DAM", "day_ahead", "lgbm")
+    assert registry.demote_if_beaten(conn, "DAM", "day_ahead") is None
+    add_run(conn, "r8", "seasonal_naive", 1.0)
+    add_run(conn, "r9", "lgbm", 1.05)
+    out = registry.demote_if_beaten(conn, "DAM", "day_ahead")
+    assert out and "1.050" in out["reason"]
+    champ = registry.champion(conn, "DAM", "day_ahead")
+    assert champ is not None and champ["family"] == registry.BASELINE
+    assert conn.execute("SELECT count(*) FROM champion").fetchone() == (2,)  # appended

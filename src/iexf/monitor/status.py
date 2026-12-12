@@ -90,6 +90,7 @@ def dead_man(conn: psycopg.Connection, now: datetime) -> list[Check]:
 TRACK_SQL = """
 WITH issued AS (
     SELECT f.market, f.horizon, f.delivery_date, f.block, f.value AS p50, f.degraded_flag,
+           f.created_at,
            (f.delivery_date - (f.issue_time AT TIME ZONE 'Asia/Kolkata')::date) AS lead
     FROM forecast f
     WHERE f.quantile = 0.5 AND f.scenario = 'base' AND f.area = 'MKT'
@@ -103,6 +104,7 @@ SELECT i.market, i.horizon, count(*) AS blocks,
 FROM issued i
 JOIN price_actual a ON a.market = i.market AND a.area = 'ALL'
  AND a.delivery_date = i.delivery_date AND a.block = i.block
+ AND i.created_at <= a.available_at  -- only forecasts written before the outcome was public
 JOIN price_actual n ON n.market = i.market AND n.area = 'ALL' AND n.block = i.block
  AND n.delivery_date = i.delivery_date - CASE WHEN i.lead <= 7 THEN 7 ELSE 14 END
 GROUP BY 1, 2 ORDER BY 1, 2
@@ -138,18 +140,29 @@ def tracking(conn: psycopg.Connection, now: datetime) -> list[dict]:
 
 
 def drift(conn: psycopg.Connection, now: datetime) -> list[Check]:
+    """Issued forecasts against the baseline over the trailing window.
+
+    The limit is the champion's backtest relative MAE times `rmae_factor`, never above
+    `rmae_ceiling`: a horizon whose backtest is close to the baseline is not in permanent
+    alarm, and one that is far ahead of it alarms well before it reaches the baseline.
+    """
+    from iexf.registry import registry
+
     d = spec()["drift"]
     out = []
     for t in tracking(conn, now):
         if t["blocks"] < d["min_blocks"] or t["rmae"] is None:
             continue
+        champ = registry.champion(conn, t["market"], t["horizon"])
+        expected = float(champ["value"]) if champ else 1.0
+        limit = min(expected * d["rmae_factor"], d["rmae_ceiling"])
         out.append(
             Check(
                 "drift",
                 f"{t['market']} {t['horizon']}",
-                t["rmae"] <= d["rmae_threshold"],
+                t["rmae"] <= limit,
                 f"relative MAE {t['rmae']:.3f} over {t['blocks']} blocks in "
-                f"{d['window_days']} days, threshold {d['rmae_threshold']}",
+                f"{d['window_days']} days, limit {limit:.3f} (backtest {expected:.3f})",
             )
         )
     return out

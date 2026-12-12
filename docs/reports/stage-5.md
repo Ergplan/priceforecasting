@@ -6,7 +6,7 @@ Date: 2026-12-12.
 
 - `models/seasonal_curve.py`: the price level of the last 28 days, de-seasonalised with a month index, carried forward and multiplied by a seasonal shape (block profile by season and day type from the last 365 days, blended with the last 28 days). Three parameters are chosen by grid search on training issues only. P10 and P90 come from the model's own past ratio errors by lead month.
 - `models/reclear.py` and `forecast/scenario.py`: sensitivity scenarios priced by re-clearing stored IEX demand and supply curves after shifting supply or demand by 10% of cleared volume; the price ratios by season, day type and time of day are stored with each issue (`scenario_effect`).
-- Long-horizon issues fade from the newest week-ahead issue into the curve over delivery days 6 to 8.
+- Long-horizon issues take the newest week-ahead issue's values for delivery days 2 to 8; the ratio between the two medians over days 6 to 8 is applied to the curve on the days after and decays with a seven-day constant, so the curve joins the week-ahead without a step. Those rows carry the seasonal-curve model version.
 - Feature group `price_profile` in `features.build`; migration 006.
 
 ## Results (out of sample, 66 issues on the 1st and 16th, 2024-03-16 to 2026-12-01, Rs/MWh)
@@ -24,15 +24,15 @@ Monthly average price error at month-ahead (first lead month): DAM Rs 683/MWh (1
 
 Leakage audit passed for all eight runs (two to four sampled issues each). Champions: seasonal curve for both markets and both long horizons.
 
-**Re-clearing check.** Re-clearing the stored curves with no shift reproduces the published price with a mean absolute difference of Rs 263/MWh for DAM and Rs 444/MWh for GDAM (288 blocks each, 10 to 12 December 2026). The curves are stored in price buckets, which sets this floor.
+**Re-clearing check.** Re-clearing the stored curves with no shift reproduces the published price with a mean absolute difference of Rs 263/MWh for DAM and Rs 444/MWh for GDAM (288 blocks each, 10 to 12 December 2026). The curves are stored in price buckets, which sets this floor. This was a one-off check on the real data, not an automated test, and no tolerance was carried over from Stage 1.
 
-**Scenario effects** from those curves (winter weekdays only): 10% more demand or 10% less supply raises the price by about 3 to 4% on average (DAM), up to 9% at night for GDAM; 10% more supply or less demand lowers it by about 4%. In evening-peak blocks at or near the cap there is little or no effect.
+**Scenario effects** from those curves. They rest on three delivery days in all (10 to 12 December; two weekdays and a Saturday), so on two days for the weekday cells that passed the minimum of 40 blocks: 10% more demand or 10% less supply raises the price by about 3 to 4% on average (DAM), up to 9% at night for GDAM; 10% more supply or less demand lowers it by about 4%. In evening-peak blocks at or near the cap there is little or no effect.
 
 ## Deviations from the stage prompt, stated plainly
 
 1. **No state-wise demand and supply scenario model and no next-year supply scenario.** State data covers one month (October 2026) because only one Grid-India monthly report is loaded, and there is no capacity-addition data. `fit_balance_price` refuses to fit below 24 months. What is delivered instead are fixed sensitivity cases, labelled as such in the data, the exports and the web app.
 2. Scenario prices exist only for blocks whose season, day type and time of day have a re-cleared effect: winter weekdays (about 15% of a year-ahead issue). Other blocks have the base case only.
-3. The fade from the week-ahead issue is not part of the backtest (KNOWN-GAPS 44).
+3. The join with the week-ahead issue is not part of the backtest (KNOWN-GAPS 44). The curve's P10 and P90 come from errors on the same training issues its parameters were tuned on, which is one reason the year-ahead intervals are too narrow.
 4. Area premiums are not built (no area data).
 
 ## What would improve this most

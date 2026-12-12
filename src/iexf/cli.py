@@ -68,9 +68,6 @@ def _features(args: argparse.Namespace) -> int:
     return 0
 
 
-TRAIN_DAYS = {"month_ahead": 730, "year_ahead": 730}  # issues a model is fitted on
-
-
 def _models(market: str, horizon: str, names: list[str] | None) -> list:
     """The model set for a market and horizon: the baseline always runs (invariant 6)."""
     from iexf.models.baseline import SeasonalNaive
@@ -94,13 +91,14 @@ def _models(market: str, horizon: str, names: list[str] | None) -> list:
 def run_backtests(conn, view, markets, horizons, since, to, names=None, audit=True) -> None:
     """Backtest the model set of each market and horizon and write the reports."""
     from iexf.backtest import harness, report
+    from iexf.forecast import issue as fc
     from iexf.models import ensemble
 
     out_dir, data_dir = ROOT / "docs/reports/backtests", ROOT / "data/backtests"
     for market in markets:
         for horizon in horizons:
             models = _models(market, horizon, names)
-            train_days = TRAIN_DAYS.get(horizon, 365)
+            train_days = fc.TRAIN_DAYS.get(horizon, fc.DEFAULT_TRAIN_DAYS)
             results = harness.run_many(
                 models, view, market, horizon, since, to, train_days, log=print
             )
@@ -209,6 +207,9 @@ def _rebacktest(conn, view) -> list[str]:
                     break
                 except registry.PromotionRefused as exc:
                     notes.append(f"{market} {horizon}: {run.model} refused, {exc}")
+            demoted = registry.demote_if_beaten(conn, market, horizon)
+            if demoted:
+                notes.append(f"{market} {horizon}: baseline takes over, {demoted['reason']}")
     return notes
 
 
@@ -238,7 +239,12 @@ def _daily(args: argparse.Namespace) -> int:
         print(note)
     if out["failed_checks"]:
         print("failed checks:", ", ".join(out["failed_checks"]))
-    return 0 if all(i["status"] != "missed" for i in out["issues"]) else 1
+    if out.get("refresh_error"):
+        print("data refresh failed:", out["refresh_error"], file=sys.stderr)
+    # A missed issue or a failed refresh turns the workflow red; a degraded issue raises
+    # an alert but is a delivered forecast.
+    missed = any(i["status"] == "missed" for i in out["issues"])
+    return 1 if missed or out.get("refresh_error") else 0
 
 
 def _backup(args: argparse.Namespace) -> int:

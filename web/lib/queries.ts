@@ -36,7 +36,8 @@ export async function bands(market: Market, horizon: Horizon, issue: string, sce
             max(f.value) FILTER (WHERE f.quantile = 0.10)::float8 AS p10,
             max(f.value) FILTER (WHERE f.quantile = 0.50)::float8 AS p50,
             max(f.value) FILTER (WHERE f.quantile = 0.90)::float8 AS p90,
-            max(a.price_rs_mwh)::float8 AS actual
+            max(a.price_rs_mwh)::float8 AS actual,
+            coalesce(bool_and(f.created_at <= a.available_at), true) AS live
        FROM forecast f
        LEFT JOIN price_actual a
          ON a.market = f.market AND a.area = CASE WHEN f.area = 'MKT' THEN 'ALL' ELSE f.area END AND a.delivery_date = f.delivery_date AND a.block = f.block
@@ -247,11 +248,16 @@ export interface LiveRow {
   market: string;
   delivery_date: string;
   mae: number;
+  naive_mae: number;
   coverage: number;
   blocks: number;
 }
 
-/** Realised day-ahead error of issued forecasts, per delivery day (latest issue per day). */
+/**
+ * Realised day-ahead error of issued forecasts, per delivery day (latest issue per day),
+ * with the seasonal naive (same block a week earlier) beside it. Only forecasts written
+ * before their outcome was published are counted.
+ */
 export async function liveTracking(days = 30): Promise<LiveRow[]> {
   return rows<LiveRow>(
     `WITH last_issue AS (
@@ -262,16 +268,21 @@ export async function liveTracking(days = 30): Promise<LiveRow[]> {
        SELECT f.market, f.delivery_date, f.block,
               max(f.value) FILTER (WHERE f.quantile = 0.10) AS p10,
               max(f.value) FILTER (WHERE f.quantile = 0.50) AS p50,
-              max(f.value) FILTER (WHERE f.quantile = 0.90) AS p90
+              max(f.value) FILTER (WHERE f.quantile = 0.90) AS p90,
+              max(f.created_at) AS created_at
          FROM forecast f JOIN last_issue l USING (market, delivery_date, issue_time)
         WHERE f.horizon = 'day_ahead' AND f.area = 'MKT' AND f.scenario = 'base'
         GROUP BY f.market, f.delivery_date, f.block)
      SELECT w.market, to_char(w.delivery_date, 'YYYY-MM-DD') AS delivery_date,
             avg(abs(w.p50 - a.price_rs_mwh))::float8 AS mae,
+            avg(abs(n.price_rs_mwh - a.price_rs_mwh))::float8 AS naive_mae,
             avg((a.price_rs_mwh BETWEEN w.p10 AND w.p90)::int)::float8 AS coverage,
             count(*)::int AS blocks
        FROM wide w JOIN price_actual a
          ON a.market = w.market AND a.area = 'ALL' AND a.delivery_date = w.delivery_date AND a.block = w.block
+        AND w.created_at <= a.available_at
+       JOIN price_actual n
+         ON n.market = w.market AND n.area = 'ALL' AND n.block = w.block AND n.delivery_date = w.delivery_date - 7
       GROUP BY w.market, w.delivery_date
       ORDER BY w.delivery_date DESC, w.market LIMIT $1`,
     [days * 2],
@@ -309,7 +320,7 @@ export async function health(): Promise<Health> {
   const [prices, weather, lastIssues, jobs, alerts] = await Promise.all([
     rows<Health["prices"][number]>(
       `SELECT market, to_char(max(delivery_date), 'YYYY-MM-DD') AS last_date,
-              ((now() AT TIME ZONE '${IST}')::date - max(delivery_date))::int AS age_days
+              ((now() AT TIME ZONE '${IST}')::date - max(delivery_date))::int - CASE WHEN market = 'RTM' THEN 1 ELSE 0 END AS age_days
          FROM price_actual WHERE area = 'ALL' GROUP BY market ORDER BY market`,
     ),
     rows<{ last_valid: string | null }>(
@@ -317,12 +328,16 @@ export async function health(): Promise<Health> {
          FROM weather WHERE lead_days = 0`,
     ),
     rows<Health["issues"][number]>(
-      `SELECT market, horizon,
-              to_char(max(issue_time) AT TIME ZONE '${IST}', 'DD Mon YYYY HH24:MI') AS last_issue,
-              round(extract(epoch FROM now() - max(issue_time)) / 3600)::int AS age_hours,
-              (array_agg(degraded_flag ORDER BY issue_time DESC))[1] AS degraded
-         FROM forecast WHERE area = 'MKT' AND scenario = 'base' AND block = 1 AND quantile = 0.50
-        GROUP BY market, horizon ORDER BY market, horizon`,
+      `WITH last AS (
+         SELECT market, horizon, max(issue_time) AS issue_time FROM forecast
+          WHERE area = 'MKT' AND scenario = 'base' GROUP BY market, horizon)
+       SELECT l.market, l.horizon,
+              to_char(l.issue_time AT TIME ZONE '${IST}', 'DD Mon YYYY HH24:MI') AS last_issue,
+              round(extract(epoch FROM now() - l.issue_time) / 3600)::int AS age_hours,
+              (SELECT bool_or(f.degraded_flag) FROM forecast f
+                WHERE f.market = l.market AND f.horizon = l.horizon AND f.issue_time = l.issue_time
+                  AND f.area = 'MKT' AND f.scenario = 'base') AS degraded
+         FROM last l ORDER BY l.market, l.horizon`,
     ),
     rows<Health["jobs"][number]>(
       `SELECT job, to_char(started_at AT TIME ZONE '${IST}', 'DD Mon HH24:MI') AS started_at,

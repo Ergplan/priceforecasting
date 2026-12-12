@@ -133,3 +133,30 @@ def test_ensemble_is_the_mean_of_its_members() -> None:
     )
     for q in ("q10", "q50", "q90"):
         assert (j[q] - (j[f"{q}_a"] + j[f"{q}_b"]) / 2).abs().max() < 1e-6  # type: ignore[operator]
+
+
+def test_calibrated_intervals_cover_about_four_in_five_and_keep_the_median() -> None:
+    def stamped(df: pl.DataFrame) -> pl.DataFrame:
+        return df.with_columns(
+            (pl.col("delivery_date").cast(pl.Datetime("us", "UTC")) - pl.duration(days=1)).alias(
+                "issue_time"
+            )
+        )
+
+    train = stamped(_data(150, 3))
+    test = _data(30, 4).with_columns(pl.col("delivery_date").dt.offset_by("200d"))
+    features = test.drop("actual", "actual_dam", "actual_gdam")
+    cover = {}
+    preds = {}
+    for flag in (False, True):
+        m = LgbmQuantile("DAM", "day_ahead", calibrate=flag)
+        m.fit(train)
+        assert (m._groups[(1, 1)].widen is not None) is flag
+        p = m.predict(features)
+        assert (p["q10"] <= p["q50"]).all() and (p["q50"] <= p["q90"]).all()
+        j = p.join(test, on=["delivery_date", "block"]).filter(pl.col("actual") < CAP)
+        cover[flag] = ((j["actual"] >= j["q10"]) & (j["actual"] <= j["q90"])).mean()
+        preds[flag] = p
+    # the median model is the same; it differs only where the raw quantiles crossed
+    assert float((preds[True]["q50"] - preds[False]["q50"]).abs().mean()) < 10  # type: ignore[arg-type]
+    assert 0.72 < cover[True] < 0.9  # type: ignore[operator]

@@ -78,11 +78,20 @@ def promote(conn: psycopg.Connection, market: str, horizon: str, family: str) ->
             raise PromotionRefused(
                 f"{family} does not beat the seasonal naive: relative MAE {cand.rmae:.3f}"
             )
-        if current and current["family"] != family and not cand.rmae < current["value"]:
-            raise PromotionRefused(
-                f"{family} ({cand.rmae:.3f}) does not beat the champion "
-                f"{current['family']} ({current['value']:.3f})"
+        if current and current["family"] != family:
+            # Judge against the champion's newest backtest over the same issues when there
+            # is one; its score at promotion time is from an older window.
+            fresh = latest_run(conn, market, horizon, current["family"])
+            same = fresh is not None and (fresh.first_issue, fresh.last_issue) == (
+                cand.first_issue,
+                cand.last_issue,
             )
+            bar = fresh.rmae if fresh is not None and same else current["value"]
+            if not cand.rmae < bar:
+                raise PromotionRefused(
+                    f"{family} ({cand.rmae:.3f}) does not beat the champion "
+                    f"{current['family']} ({bar:.3f})"
+                )
     elif current is not None:
         raise PromotionRefused("the baseline is only the champion when there is no other")
     reason = (
@@ -96,6 +105,32 @@ def promote(conn: psycopg.Connection, market: str, horizon: str, family: str) ->
         (market, horizon, family, cand.run_id, base.run_id, PRIMARY, cand.rmae, 1.0, reason),
     )
     return {"family": family, "reason": reason}
+
+
+def demote_if_beaten(conn: psycopg.Connection, market: str, horizon: str) -> dict | None:
+    """Hand the issue back to the baseline when the champion's newest backtest, over the
+    same issues as the newest baseline backtest, no longer beats it. Appends a row."""
+    current = champion(conn, market, horizon)
+    if current is None or current["family"] == BASELINE:
+        return None
+    base = latest_run(conn, market, horizon, BASELINE)
+    fresh = latest_run(conn, market, horizon, current["family"])
+    if base is None or fresh is None:
+        return None
+    if (fresh.first_issue, fresh.last_issue) != (base.first_issue, base.last_issue):
+        return None
+    if fresh.rmae < 1.0:
+        return None
+    reason = (
+        f"demoted: {current['family']} relative MAE {fresh.rmae:.3f} over {fresh.issues} issues "
+        f"{fresh.first_issue:%Y-%m-%d} to {fresh.last_issue:%Y-%m-%d} no longer beats the baseline"
+    )
+    conn.execute(
+        "INSERT INTO champion (market, horizon, family, backtest_run_id, baseline_run_id, "
+        " primary_metric, value, baseline_value, reason) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+        (market, horizon, BASELINE, base.run_id, base.run_id, PRIMARY, 1.0, 1.0, reason),
+    )
+    return {"family": BASELINE, "reason": reason}
 
 
 def revert(conn: psycopg.Connection, market: str, horizon: str, why: str) -> dict:

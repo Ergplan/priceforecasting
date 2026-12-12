@@ -1,6 +1,6 @@
 # Backtest: seasonal_naive, DAM, day_ahead
 
-Run `e1faeb9b6af3`. Issues 2024-01-01 to 2026-12-11 (1076 issues, 71 refits). 103,296 block forecasts, of which 103,296 have a known outcome and are scored. Prices in Rs/MWh. All figures are out of sample.
+Run `305db785ad3a`. Issues 2024-01-01 to 2026-12-11 (1076 issues, 71 refits). 103,296 block forecasts, of which 103,296 have a known outcome and are scored. Prices in Rs/MWh. All figures are out of sample.
 
 Scheduled issues with no forecast (not enough history): 0. Leakage audit: passed on 5 sampled issues.
 

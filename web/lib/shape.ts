@@ -53,6 +53,7 @@ export interface BandRow {
   p50: number;
   p90: number;
   actual: number | null;
+  live?: boolean; // false when the forecast was written after its outcome was published
 }
 
 export interface Tracking {

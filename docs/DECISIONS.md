@@ -36,3 +36,6 @@
 | 2026-12-12 | `iexf daily` makes up scheduled issues of the last three days only; older gaps remain gaps | Agent |
 | 2026-12-12 | The web app connects as `iexf_web` (SELECT on named tables, read-only transactions); no access to raw file paths, model artifacts or the audit log | Agent |
 | 2026-12-12 | Extra holidays are added in `config/holidays.yaml` on top of the national list | Agent |
+| 2026-12-12 | LightGBM intervals are calibrated: a first fit that never sees the last 60 days of training issues is scored on them, and P10 and P90 are moved by the amount that would have covered 80% of them, per four-hour band | Agent, after the backtest showed 68% coverage in solar hours |
+| 2026-12-12 | A day-ahead or week-ahead issue is refused once its first target day is published; accuracy counts only forecasts written before their outcome | Agent, after review |
+| 2026-12-12 | Drift limit is the champion's backtest relative MAE times 1.5, at most 1.15; a champion that stops beating the baseline is demoted to it | Agent, after review |

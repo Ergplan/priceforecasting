@@ -48,9 +48,17 @@
 | 44 | The long-horizon backtest scores the seasonal curve alone; the fade from the week-ahead issue applied in production is not backtested | Days 2 to 8 of a month-ahead issue may differ slightly from the backtested behaviour | Stage 5 |
 | 45 | The scheduled workflows have never run on GitHub: no database or secrets exist there, and raw files are local (the Blob store is not set up) | Operations are shown only by local runs; "seven consecutive unattended days" has not been demonstrated | Stage 6 |
 | 46 | The cycle's re-backtest of 730 days takes hours on four cores | It may exceed the six-hour limit of a hosted GitHub runner; reduce `cycle_backtest_days` or run the cycle on the Mac mini | Stage 6 |
-| 47 | `ops/launchd/` plists and `install.sh` are untested | To be tried when the runner moves | Stage 6 |
+| 47 | `ops/launchd/` plists and `install.sh` are untested and incomplete against `ops/jobs.yaml` (no weather ingest, one of three price ingest times) | To be tried when the runner moves | Stage 6 |
 | 48 | Email alerts were exercised only against a stub SMTP server in tests; no real mailbox is configured | Alerts appear in the `alert` table and on the web page until `SMTP_URL` is set | Stage 6 |
 | 49 | The web app is not deployed; the Vercel project, Neon database and Blob store do not exist yet (user deferred) | The site runs only on the build machine | Stage 7 |
 | 50 | The area selector lists only the national price, and the state balance table shows one month | No area data, one monthly report | Stage 7 |
 | 51 | No clean rebuild into a fresh Neon branch was done (no Neon); the restore test rebuilds a database from a dump locally | Acceptance step of Stage 7 partly met | Stage 7 |
+| 52 | The champion is looked up as of now, not as of the issue time | A catch-up issue up to three days back can use a champion promoted in between | Stage 6 review |
+| 53 | The leakage audit refits on a shorter window than the scored backtest and covers the backtest path only (not the week-ahead join or scenarios in `forecast.issue`) | A leak specific to those would not be caught by the audit | Stage 6 review |
+| 54 | An issue whose features cannot be built is skipped in backtest and training (counted in the report); promotion does not check the skipped count | A gap in `market_rule` would shrink the evaluation silently | Stage 6 review |
+| 55 | No tests for: CLI commands beyond `--help`, `compare.write`, `ensemble.combine`, the email sender, web queries and routes; the zero-shift re-clearing check on real curves was done by hand | Regressions there would not be caught by the suite | Stage 7 review |
+| 56 | The append-only trigger does not stop the table owner; model artifacts are pickles with an integrity digest only | Use a separate non-owner role for jobs before production | Stage 7 review |
+| 57 | Workflows share one concurrency group; GitHub drops older pending runs in a group | A scheduled ingest can be skipped behind a long cycle; the daily job makes up three days | Stage 6 review |
+| 58 | The first real issues (12 December 2026) were written after the results for 13 December were published | They are excluded from accuracy figures by the written-before-outcome rule; they remain in the table | Stage 6 |
+| 59 | The review of stages 4 to 7 was done by a model of the same family as the builder | A second-family review is owed (rule 15) | Stage 7 |
 

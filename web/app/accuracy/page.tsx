@@ -11,7 +11,7 @@ export default async function Accuracy() {
   return (
     <>
       <h1>Accuracy</h1>
-      <p className="sub">Out-of-sample results from the rolling-origin backtest: each forecast used only data published before its issue time. The seasonal-naive baseline is scored on the same blocks.</p>
+      <p className="sub">Out-of-sample results from the rolling-origin backtest: each forecast used only data published before its issue time. The seasonal-naive baseline is scored on the same blocks. The champion was chosen on these same windows, so its figure is a selected best, not an independent test.</p>
       {MARKETS.flatMap((market) => HORIZONS.map((horizon) => {
         const list = runs.filter((r) => r.market === market && r.horizon === horizon);
         if (list.length === 0) return null;
@@ -54,13 +54,13 @@ export default async function Accuracy() {
       )}
       <section className="card">
         <h2>Issued day-ahead forecasts against outcomes</h2>
-        <p className="sub">Realised error of the forecasts actually issued, per delivery day.</p>
+        <p className="sub">Realised error of the forecasts actually issued, per delivery day, beside the seasonal naive (same block a week earlier). Only forecasts written before their outcome was published are counted.</p>
         {live.length === 0 ? <div className="empty">No issued forecast has an outcome yet.</div> : (
           <div className="scroll tall">
             <table>
-              <thead><tr><th>Delivery day</th><th className="l">Market</th><th>MAE (Rs/MWh)</th><th>Inside P10 to P90</th><th>Blocks</th></tr></thead>
+              <thead><tr><th>Delivery day</th><th className="l">Market</th><th>MAE (Rs/MWh)</th><th>Baseline MAE</th><th>Inside P10 to P90</th><th>Blocks</th></tr></thead>
               <tbody>
-                {live.map((r, i) => <tr key={i}><td>{shortDate(r.delivery_date)}</td><td className="l">{r.market}</td><td>{rupees(r.mae)}</td><td>{pct(r.coverage)}</td><td>{r.blocks}</td></tr>)}
+                {live.map((r, i) => <tr key={i}><td>{shortDate(r.delivery_date)}</td><td className="l">{r.market}</td><td>{rupees(r.mae)}</td><td>{rupees(r.naive_mae)}</td><td>{pct(r.coverage)}</td><td>{r.blocks}</td></tr>)}
               </tbody>
             </table>
           </div>
