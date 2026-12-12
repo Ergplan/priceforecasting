@@ -41,14 +41,14 @@
 | 37 | Weather forecast features start in 2024 (humidity, radiation, wind) and curve features are absent; models trained on windows before that see them as missing | Early backtest months rely on price and calendar features | Stage 4 |
 | 38 | Hyperparameters of the LightGBM and linear models are fixed defaults, not tuned | Accuracy is a floor, not a ceiling; tuning must be done inside the rolling backtest to stay honest | Stage 4 |
 | 39 | Closed in Stage 6: fitted models are stored in the database (`model_artifact`) | | Stage 4 |
-| 40 | Day-ahead P10 to P90 coverage in solar hours is 68 to 69% against a nominal 80% | Intervals are too narrow from 09:00 to 17:00; no recalibration step exists | Stage 4 |
+| 40 | LightGBM intervals are calibrated on its own recent training issues; after that step week-ahead P10 to P90 coverage is 78% and day-ahead solar hours 79 to 80% against a nominal 80% | Slightly narrow at week-ahead; the other models are not calibrated | Stage 4 |
 | 41 | Week-ahead: the trained models beat the baseline clearly only at leads of two and three days; at leads of four to seven days they are level with or behind the seasonal naive. The week-ahead backtest covers 24 months (from December 2024), not the 35 months of day-ahead, and has no spread variant | Week-ahead beyond three days is no better than repeating last week | Stage 4 |
 | 42 | State data covers one month (October 2026), so no relation between state balance and price can be fitted (`fit_balance_price` refuses) and there is no capacity-addition pipeline | Scenarios are fixed shifts of supply or demand (plus or minus 10% of cleared volume), not projections of what will be built; the "next-year supply scenario" of the brief is not delivered | Stage 5 |
 | 43 | Scenario price effects rest on the stored clearing curves: 576 blocks from a few winter days | Ratios for other seasons fall back to the available ones; treat scenario prices as indicative | Stage 5 |
 | 44 | The long-horizon backtest scores the seasonal curve alone; the fade from the week-ahead issue applied in production is not backtested | Days 2 to 8 of a month-ahead issue may differ slightly from the backtested behaviour | Stage 5 |
 | 45 | The scheduled workflows have never run on GitHub: no database or secrets exist there, and raw files are local (the Blob store is not set up) | Operations are shown only by local runs; "seven consecutive unattended days" has not been demonstrated | Stage 6 |
 | 46 | The cycle's re-backtest of 730 days takes hours on four cores | It may exceed the six-hour limit of a hosted GitHub runner; reduce `cycle_backtest_days` or run the cycle on the Mac mini | Stage 6 |
-| 47 | `ops/launchd/` plists and `install.sh` are untested and incomplete against `ops/jobs.yaml` (no weather ingest, one of three price ingest times) | To be tried when the runner moves | Stage 6 |
+| 47 | `ops/launchd/` plists and `install.sh` are untested | To be tried when the runner moves | Stage 6 |
 | 48 | Email alerts were exercised only against a stub SMTP server in tests; no real mailbox is configured | Alerts appear in the `alert` table and on the web page until `SMTP_URL` is set | Stage 6 |
 | 49 | The web app is not deployed; the Vercel project, Neon database and Blob store do not exist yet (user deferred) | The site runs only on the build machine | Stage 7 |
 | 50 | The area selector lists only the national price, and the state balance table shows one month | No area data, one monthly report | Stage 7 |
@@ -61,4 +61,7 @@
 | 57 | Workflows share one concurrency group; GitHub drops older pending runs in a group | A scheduled ingest can be skipped behind a long cycle; the daily job makes up three days | Stage 6 review |
 | 58 | The first real issues (12 December 2026) were written after the results for 13 December were published | They are excluded from accuracy figures by the written-before-outcome rule; they remain in the table | Stage 6 |
 | 59 | The review of stages 4 to 7 was done by a model of the same family as the builder | A second-family review is owed (rule 15) | Stage 7 |
-
+| 60 | The hosted Neon database is a one-off copy made on 2026-12-12 (weather: last three days only); no scheduled job writes to it yet, and the full weather history does not fit the free plan | The site goes stale until the workflows run against Neon; the engine's full data is still only in the build container | Stage 7 |
+| 61 | The Vercel project is not linked to Git; a red CI therefore does not yet block a production deployment | Link the repository (root `web`) after the branch is merged | Stage 7 |
+| 62 | The Neon owner connection string and the `iexf_web` password passed through the build session's tool records when the site was connected (user approved) | Reset both in Neon and update `DATABASE_URL_READONLY` when convenient | Stage 7 |
+| 63 | The Neon database is in us-east-1, not Singapore | Pages are slower from India; region cannot be changed without recreating the database | Stage 7 |

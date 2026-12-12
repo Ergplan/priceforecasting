@@ -12,7 +12,7 @@ jobs:
     purpose: Fetch newly published IEX prices (resumable; raw responses are cached)
   ingest-weather:
     command: iexf ingest weather
-    schedule_ist: ["07:30"]
+    schedule_ist: ["07:15"]
     purpose: Fetch the latest weather forecast run and recent reanalysis
   daily-forecast:
     command: iexf daily

@@ -80,9 +80,11 @@ def _models(market: str, horizon: str, names: list[str] | None) -> list:
         if market == "GDAM":
             out.append(LgbmSpread(market, horizon))
     else:
+        from iexf.models.long_horizon import LgbmLong, RidgeLong
         from iexf.models.seasonal_curve import SeasonalCurve
 
-        out.append(SeasonalCurve(market, horizon))
+        out += [SeasonalCurve(market, horizon), LgbmLong(market, horizon)]
+        out.append(RidgeLong(market, horizon))
     if names:
         out = [m for m in out if m.name in names or m.name == "seasonal_naive"]
     return out
@@ -102,9 +104,10 @@ def run_backtests(conn, view, markets, horizons, since, to, names=None, audit=Tr
             results = harness.run_many(
                 models, view, market, horizon, since, to, train_days, log=print
             )
-            members = [r for r in results if r.model in ensemble.MEMBERS]
-            if len(members) == len(ensemble.MEMBERS):
-                results.append(ensemble.combine(members))
+            ens_name, ens_members = ensemble.members_for(horizon)
+            members = [r for r in results if r.model in ens_members]
+            if len(members) == len(ens_members):
+                results.append(ensemble.combine(members, ens_name))
             audited = 0
             if audit:
                 issues = harness.issue_times(horizon, since, to)

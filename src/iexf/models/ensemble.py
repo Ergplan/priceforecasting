@@ -11,6 +11,15 @@ from iexf.backtest.harness import BacktestResult, Model
 KEY = ["issue_time", "delivery_date", "block"]
 Q = ["q10", "q50", "q90"]
 MEMBERS = ("lgbm", "lear")  # the models averaged by the default ensemble
+LONG_MEMBERS = ("seasonal_curve", "lgbm_long", "ridge_long")
+LONG_NAME = "long_ensemble"
+
+
+def members_for(horizon: str) -> tuple[str, tuple[str, ...]]:
+    """Name and member families of the ensemble for a horizon."""
+    if horizon in ("month_ahead", "year_ahead"):
+        return LONG_NAME, LONG_MEMBERS
+    return "ensemble", MEMBERS
 
 
 def average(frames: list[pl.DataFrame], on: list[str]) -> pl.DataFrame:

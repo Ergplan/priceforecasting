@@ -11,7 +11,10 @@
   </array>
   <!-- The Mac mini's clock must be set to Asia/Kolkata: launchd uses local time. -->
   <key>StartCalendarInterval</key>
-  <dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>30</integer></dict>
+  <array>
+    <dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>20</integer><key>Minute</key><integer>0</integer></dict>
+  </array>
   <key>StandardOutPath</key><string>__IEXF_HOME__/var/status.log</string>
   <key>StandardErrorPath</key><string>__IEXF_HOME__/var/status.log</string>
 </dict>

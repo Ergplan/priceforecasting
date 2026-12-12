@@ -102,5 +102,22 @@ nothing else). It never computes a forecast.
 
 - Local: `cd web && npm install && npm run dev` with `DATABASE_URL_READONLY` in `web/.env.local`.
 - Checks: `npm run typecheck`, `npm test`, `npm run build`.
-- Production: Vercel project `joulewise-forecasting`, root directory `web`, environment
-  variable `DATABASE_URL_READONLY`, deployment protection on for every environment.
+- Production: Vercel project `joulewise-forecasting` (team Aayuda Energy), served at
+  `forecasting.joulewise.tech`, functions in region `sin1`, Node 22, Vercel Authentication on
+  for every environment (an anonymous visitor is sent to the Vercel login). First deployed on
+  2026-12-12 by uploading the files of `web/` (the project is not linked to the Git repository
+  yet, because the web code is not on the default branch). Redeploy the same way, or link the
+  repository with root directory `web` once the branch is merged.
+- Hosted database: Neon `joulewise-forecasting-db` (Vercel Marketplace, free plan, region
+  us-east-1), connected to the project; functions run in `iad1` beside it. The site reads it
+  through `DATABASE_URL_READONLY` (sensitive, production): role `iexf_web`, pooled host.
+  If the variable is missing or the database is down, every page shows "The forecast database
+  cannot be read" (`web/app/error.tsx`) and no numbers.
+- The Neon database was loaded on 2026-12-12 as a copy of the build container's database:
+  every table in full except `weather`, of which only the last three days were copied (the
+  full table is 2.2 GB; the free plan allows 1 GB; the pages read it only for the freshness
+  line on the health page). The build session cannot reach port 5432, so the copy went over
+  Neon's SQL-over-HTTPS endpoint, not `pg_restore`. Triggers and indexes were created from
+  `pg_dump --section=post-data`.
+- Until the scheduled jobs run against Neon (GitHub Actions with `DATABASE_URL` as a secret),
+  the site shows the state of that copy and goes stale.

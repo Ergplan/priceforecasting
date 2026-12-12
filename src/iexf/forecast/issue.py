@@ -29,6 +29,7 @@ from iexf.models.common import feature_columns
 from iexf.models.ensemble import Ensemble
 from iexf.models.lgbm import LgbmQuantile, LgbmSpread
 from iexf.models.linear import Lear
+from iexf.models.long_horizon import LgbmLong, RidgeLong
 from iexf.models.seasonal_curve import SeasonalCurve
 from iexf.registry import registry
 
@@ -55,6 +56,15 @@ def make_model(family: str, market: str, horizon: str) -> harness.Model:
         return LgbmSpread(market, horizon)
     if family == "seasonal_curve":
         return SeasonalCurve(market, horizon)
+    if family == "lgbm_long":
+        return LgbmLong(market, horizon)
+    if family == "ridge_long":
+        return RidgeLong(market, horizon)
+    if family == "long_ensemble":
+        return Ensemble(
+            [SeasonalCurve(market, horizon), LgbmLong(market, horizon), RidgeLong(market, horizon)],
+            name="long_ensemble",
+        )
     if family == "ensemble":
         return Ensemble([LgbmQuantile(market, horizon), Lear(market, horizon)])
     raise ValueError(f"unknown model family {family}")

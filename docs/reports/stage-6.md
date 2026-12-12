@@ -34,6 +34,6 @@ Date: 2026-12-12.
 - **Seven consecutive unattended days**: not possible within one session.
 - The GitHub workflows have never run: there is no hosted database, no secrets, and raw files are on the build machine (KNOWN-GAPS 45).
 - A full `iexf cycle` with its built-in re-backtest was not run end to end in one command; the 730-day re-backtest takes hours and may exceed a hosted runner's limit (KNOWN-GAPS 46).
-- Email delivery to a real mailbox. The launchd plists are untested and incomplete against `ops/jobs.yaml` (no weather ingest job, one of three price ingest times, one of two status times).
+- Email delivery to a real mailbox. The launchd plists are untested (they were completed against `ops/jobs.yaml` after the review).
 - The cycle does not make up a missed 1st or 16th; only the dead-man check reports it.
 - Open-Meteo's free tier rate-limited a single refresh; production needs the paid plan or a slower fetch (open item).

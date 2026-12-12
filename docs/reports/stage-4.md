@@ -18,10 +18,10 @@ Day ahead, 1,076 daily issues, 2024-01-01 to 2026-12-11 (103,296 blocks):
 
 | Market | Model | MAE | Baseline MAE | Relative MAE | Coverage |
 |---|---|---|---|---|---|
-| DAM | LightGBM | 484 | 1,031 | 0.469 | 74.2% |
+| DAM | LightGBM | 485 | 1,031 | 0.470 | 82.1% |
 | DAM | Ensemble | 529 | 1,031 | 0.513 | 77.5% |
 | DAM | Linear | 616 | 1,031 | 0.597 | 76.7% |
-| GDAM | LightGBM (direct) | 443 | 1,007 | 0.440 | 76.4% |
+| GDAM | LightGBM (direct) | 444 | 1,007 | 0.441 | 82.6% |
 | GDAM | LightGBM (DAM plus spread) | 469 | 1,007 | 0.465 | 82.5% |
 | GDAM | Ensemble | 478 | 1,007 | 0.475 | 77.8% |
 | GDAM | Linear | 547 | 1,007 | 0.543 | 76.0% |
@@ -30,10 +30,10 @@ Week ahead (delivery days 2 to 8 after issue), 741 daily issues, 2024-12-01 to 2
 
 | Market | Model | MAE | Baseline MAE | Relative MAE | Coverage |
 |---|---|---|---|---|---|
-| DAM | LightGBM | 1,029 | 1,100 | 0.935 | 63.3% |
+| DAM | LightGBM | 1,031 | 1,101 | 0.937 | 78.1% |
 | DAM | Ensemble | 1,075 | 1,100 | 0.977 | 66.4% |
 | DAM | Linear | 1,180 | 1,100 | 1.073 | 66.6% |
-| GDAM | LightGBM | 960 | 1,054 | 0.912 | 65.0% |
+| GDAM | LightGBM | 962 | 1,054 | 0.912 | 78.0% |
 | GDAM | Ensemble | 978 | 1,054 | 0.928 | 67.2% |
 | GDAM | Linear | 1,052 | 1,054 | 0.998 | 68.3% |
 
@@ -41,7 +41,7 @@ Week ahead by lead day, LightGBM relative MAE: DAM 0.80, 0.86, 0.98, 1.00, 1.01,
 
 Champions after the stage: LightGBM for DAM and GDAM, day ahead and week ahead. The linear model was promoted first for day ahead and then displaced; the ensemble and the spread model were refused (they do not beat the champion). All decisions are in the `champion` log.
 
-**GDAM direct against DAM plus spread:** direct wins on MAE (443 against 469); the spread model has better interval coverage (82.5% against 76.4%). Direct is kept.
+**GDAM direct against DAM plus spread:** direct wins on MAE (444 against 469); interval coverage is now the same (82.6% against 82.5%). Direct is kept.
 
 **Where the models lose to the baseline**
 
@@ -73,6 +73,6 @@ By season (DAM day ahead, relative MAE): summer 0.41, monsoon 0.46, post-monsoon
 
 ## Weaknesses to know about
 
-- Intervals are too narrow: day-ahead coverage is 74 to 76% overall and 68 to 69% in solar hours; week-ahead coverage is 63 to 65%. No recalibration step exists yet.
+- Intervals: the first runs were too narrow (day-ahead 74 to 76%, week-ahead 63 to 65%). LightGBM now widens P10 and P90 by offsets measured on the newest 60 days of its own training issues (`models/lgbm.py`, `_calibrate`). The LightGBM rows above are the re-run with that step: day-ahead coverage 82 to 83% (solar hours 79 to 80%), week-ahead 78%. The other models' rows are from the earlier run and unchanged.
 - Week ahead beyond three days is not better than the baseline (above).
 - The 09:00 issue time rests on the assumed 16:00 publication on the previous day (KNOWN-GAPS 31).
