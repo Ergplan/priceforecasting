@@ -15,3 +15,10 @@
 | 2026-12-12 | A revised value takes the fetch time of the revising file as `available_at`; the old price is kept in `audit_log` | Agent, after review |
 | 2026-12-12 | A stored page is reused only if it was fetched two or more days after its last delivery date | Agent, after review |
 | 2026-12-12 | Clearing-curve bulk backfill is not started until the user decides on the IEX terms of use | Agent |
+| 2026-12-12 | Weather from open data (Open-Meteo) instead of Google weather | User |
+| 2026-12-12 | Code lives in github.com/Ergplan/priceforecasting | User |
+| 2026-12-12 | Features are built in memory from a `DataView` filtered by `available_at`, so backtests can call `features.build` thousands of times through the same code path as production | Agent |
+| 2026-12-12 | Price lags are counted back from the latest fully available delivery date, with its age as a feature, rather than from the target date | Agent |
+| 2026-12-12 | Grid-India monthly reports are loaded from PDF files supplied by the user | User supplied the file; agent |
+| 2026-12-12 | Weather delays widened after review: actuals 7 days, forecast runs 12 hours | Agent, after review |
+| 2026-12-12 | A weather aggregate exists only when every point of its group has a value | Agent, after review |

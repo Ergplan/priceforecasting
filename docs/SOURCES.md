@@ -40,4 +40,30 @@ Findings:
 | CERC (cercind.gov.in) | Reachable. `market_monitoring.html` exists; monthly reports are PDFs under `/<year>/market_monitoring/`. Price cap orders located by search but not yet read: order of 1 April 2022 (Rs 12/kWh, DAM and RTM), extended to all segments on 6 May 2022; order 04/SM/2023 (Rs 10/kWh for segments other than HP-DAM). |
 | CEA (cea.nic.in) | Home page reachable; the installed capacity report URL tried returned 404. Correct URLs to be found in Stage 2. |
 | National Power Portal (npp.gov.in) | Responds with a redirect; not examined. |
-| Google weather | Host `weather.googleapis.com` is reachable and returns 403 without a key. Product, key, variables and availability of past forecasts are open questions for the user. |
+| Google weather | Dropped on 2026-12-12 in favour of open weather data (user decision). |
+
+## Open-Meteo (open weather data), checked 2026-12-12
+
+| Dataset | Endpoint | Use |
+|---|---|---|
+| Reanalysis actuals (ERA5 family), hourly | `archive-api.open-meteo.com/v1/archive` | Weather actuals and climatology |
+| Past forecasts as issued, hourly | `previous-runs-api.open-meteo.com/v1/forecast` with `<variable>_previous_dayN`, N = 1 to 7 | The forecast that existed N days before each hour, for backtests |
+| Live forecast, 16 days | `api.open-meteo.com/v1/forecast` | Production forecasts (wired in Stage 6) |
+
+- **No key needed.** Several locations per request; responses are JSON.
+- **Points:** 19 points in three groups (12 load centres, 4 solar parks, 3 wind areas) with judgement weights, in `config/weather_points.yaml`.
+- **Variables:** temperature and relative humidity at load centres; shortwave radiation at solar parks; 100 m wind speed at wind areas.
+- **History of past forecasts:** temperature from at least 2022; radiation, humidity and wind returned no values for mid-2022, so their coverage starts later (exact first dates are in the Stage 2 report's coverage table).
+- **`available_at` (assumed):** actuals at valid time plus 7 days (reanalysis runs about 5 days behind); a forecast from the run N days before at valid time minus N days plus 12 hours.
+- **`historical-forecast-api.open-meteo.com`** failed on first try and answered later; not used.
+- **Terms:** the data is under CC BY 4.0 (attribution required). Open-Meteo's free API is offered for non-commercial use, with a paid plan for commercial use; a commercial deployment should take the paid plan or self-host the open-source server. The underlying model data (ECMWF open data, NOAA GFS, ERA5) is itself openly licensed.
+- **Grid-India CDN** (`webcdn.grid-india.in`, monthly report PDF supplied by the user): connection reset from this server, and HTTP 503 through a second route. Reports must be supplied as files or fetched from an Indian network.
+
+## Grid-India monthly operational report (PDF supplied by the user), read 2026-12-12
+
+- **File:** `Monthly_Report_Oct_2026_549.pdf`, 66 pages, from `webcdn.grid-india.in/files/grdw/<year>/<month>/`. The host cannot be reached from the cloud server, so reports are loaded from files with `iexf grid-report <pdf>...`.
+- **Parsed now:** table 11, "Actual power supply position": per state, energy requirement and energy met (MU for the month), peak demand and peak met (MW). 42 entities in 5 regions for October 2026; state rows are checked against each regional total and the all-India total (159,873 MU met).
+- **Also in the report, not yet parsed:** region-wise installed capacity; daily national maximum demand, energy, hydro, wind and solar generation; 15-minute demand for the peak day; year-on-year comparisons; inter-regional exchange; all-time highs.
+- **`available_at` (assumed):** the first day of the second month after the report month (October's report from 1 December). The October report was in a `2026/11/` folder, so real publication is earlier.
+- **Dependency:** `pdftotext` from poppler.
+- **Coverage:** one month. History needs the earlier monthly PDFs.

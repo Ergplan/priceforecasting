@@ -20,3 +20,15 @@
 | 16 | Raw files are on local disk, not a blob store | Moves when the Vercel blob store exists; only `store/raw.py` changes | Stage 1 |
 | 17 | The independent review was run by a model of the same family as the builder (the second-family key had expired) | Rule 15 not fully met | Stage 1 |
 | 18 | RTM is missing 2 blocks on 17 July 2024 | Listed, not filled | Stage 1 |
+| 19 | Grid-India hosts (including the CDN) are unreachable from the cloud server; state demand is loaded from monthly report PDFs handed over as files, and only October 2026 has been supplied | One month of state data; no daily or 15-minute demand or generation series, so no demand or renewable-output features yet | Stage 2 |
+| 20 | Weather weights per point are judgement, not load or capacity data | Aggregates are approximate until state data exists | Stage 2 |
+| 21 | Past forecasts of radiation, humidity and wind start later than temperature | Early backtest folds have temperature forecasts only; the other weather features are null there | Stage 2 |
+| 22 | Open-Meteo's free API is for non-commercial use | Paid plan or self-hosting needed for commercial production | Stage 2 |
+| 23 | No slow fundamentals (installed capacity, pipeline, coal stock, reservoirs, fuel prices) and no CERC report tables ingested | Long-horizon features are price seasonality, climatology and calendar only | Stage 2 |
+| 24 | Weather `available_at` is assumed, not observed | Forecast-lead selection in backtests rests on the 6-hour run delay assumption | Stage 2 |
+| 25 | Holidays come from the open-source `holidays` package (national list); state holidays and festival effects are not modelled separately | Calendar features are coarse | Stage 2 |
+| 26 | Clearing curves exist for three days only | Curve features are null for all history; they cannot help a backtest yet | Stage 2 |
+| 27 | `features.build` refuses an issue time after the first target day's results are published | By design: a backtest cannot be handed its own answer | Stage 2 review |
+| 28 | Lag features are relative to the latest available day, so `dam_lag7` is the target's weekday only for day-ahead; `lead_day` and `*_age_days` carry the offset | Models must use those columns | Stage 2 review |
+| 29 | RTM recent features span two dates with no age column | Minor; revisit in Stage 4 | Stage 2 review |
+| 30 | Not built from the Stage 2 prompt: rainfall and cloud variables, state holidays and festival or monsoon flags, floor share, spread history beyond one lag, curve slope and margin | Listed for Stage 4 feature work | Stage 2 review |

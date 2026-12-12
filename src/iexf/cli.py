@@ -10,7 +10,7 @@ from pathlib import Path
 from iexf.monitor import watch
 
 ROOT = Path(__file__).resolve().parents[2]
-NOT_BUILT = {"features": 2, "backtest": 3, "train": 4, "forecast": 4, "cycle": 6, "status": 6}
+NOT_BUILT = {"backtest": 3, "train": 4, "forecast": 4, "cycle": 6, "status": 6}
 PRICE_MARKETS = ("DAM", "GDAM", "RTM")
 CURVE_MARKETS = ("DAM", "GDAM")
 
@@ -23,7 +23,14 @@ def _ingest(args: argparse.Namespace) -> int:
     end = args.to or today + timedelta(days=1)
     with db.connect() as conn:
         db.migrate(conn)
-        if args.what == "prices":
+        if args.what == "weather":
+            from iexf.ingest import weather
+
+            start = args.since or iex.FIRST_15_MIN_DATE - timedelta(days=31)
+            weather.ingest_weather(
+                conn, ROOT / "config/weather_points.yaml", start, args.to or today
+            )
+        elif args.what == "prices":
             start = args.since or iex.FIRST_15_MIN_DATE
             for market in args.market or PRICE_MARKETS:
                 iex.ingest_prices(conn, market, start, end)
@@ -34,6 +41,29 @@ def _ingest(args: argparse.Namespace) -> int:
                 return 2
             for market in args.market or CURVE_MARKETS:
                 iex_curves.ingest_curves(conn, market, start, end, args.budget)
+    return 0
+
+
+def _features(args: argparse.Namespace) -> int:
+    from iexf import features
+    from iexf.ingest.iex import IST
+    from iexf.store import db
+
+    issue = args.issue or datetime.now(IST)
+    if issue.tzinfo is None:
+        issue = issue.replace(tzinfo=IST)
+    with db.connect() as conn:
+        view = features.DataView.load(conn, ROOT / "config/weather_points.yaml")
+    for market in args.market or ("DAM", "GDAM"):
+        for horizon in args.horizon or ("day_ahead", "week_ahead", "month_ahead", "year_ahead"):
+            frame = features.build(view, issue, horizon, market)
+            path = features.save_snapshot(frame, horizon, market, ROOT / "data/snapshots")
+            nulls = sum(frame[c].null_count() for c in frame.columns)
+            share = nulls / (frame.height * frame.width)
+            print(
+                f"{market} {horizon}: {frame.height} rows x {frame.width} columns,"
+                f" {share:.1%} null, snapshot {path.name}"
+            )
     return 0
 
 
@@ -77,15 +107,32 @@ def _migrate(_: argparse.Namespace) -> int:
     return 0
 
 
-def _rebuild(_: argparse.Namespace) -> int:
-    from iexf.ingest import iex, iex_curves
+def _rebuild(args: argparse.Namespace) -> int:
+    from iexf.ingest import iex, iex_curves, weather
     from iexf.store import db, load
 
+    tables = tuple(args.only) if args.only else load.REBUILDABLE
     with db.connect() as conn, conn.transaction():
         # one transaction: if the rebuild fails, the tables are left as they were
-        load.clear_parsed(conn)
-        print("price rows:", iex.rebuild_prices(conn))
-        print("curve rows:", iex_curves.rebuild_curves(conn))
+        load.clear_parsed(conn, tables)
+        if "price_actual" in tables:
+            print("price rows:", iex.rebuild_prices(conn))
+        if "clearing_curve" in tables:
+            print("curve rows:", iex_curves.rebuild_curves(conn))
+        if "weather" in tables:
+            n = weather.rebuild_weather(conn, ROOT / "config/weather_points.yaml")
+            print("weather rows:", n)
+    return 0
+
+
+def _grid_report(args: argparse.Namespace) -> int:
+    from iexf.ingest import grid_monthly
+    from iexf.store import db
+
+    with db.connect() as conn:
+        db.migrate(conn)
+        for path in args.pdf:
+            print(path.name, "state rows written:", grid_monthly.ingest_report(conn, path))
     return 0
 
 
@@ -96,15 +143,27 @@ def main(argv: list[str] | None = None) -> int:
     w.add_argument("--once", action="store_true", help="run the checks once and exit")
     w.set_defaults(func=lambda a: watch.run(once=a.once))
     ing = sub.add_parser("ingest", help="fetch, store raw, parse and load IEX data")
-    ing.add_argument("what", choices=["prices", "curves"])
+    ing.add_argument("what", choices=["prices", "curves", "weather"])
     ing.add_argument("--market", action="append", choices=PRICE_MARKETS)
     ing.add_argument("--since", type=date.fromisoformat)
     ing.add_argument("--to", type=date.fromisoformat)
     ing.add_argument("--budget", type=int, default=600, help="curve requests per run")
     ing.set_defaults(func=_ingest)
+    feat = sub.add_parser("features", help="build and snapshot features for an issue time")
+    feat.add_argument("--issue", type=datetime.fromisoformat, help="issue time, IST if no offset")
+    feat.add_argument("--horizon", action="append")
+    feat.add_argument("--market", action="append", choices=("DAM", "GDAM"))
+    feat.set_defaults(func=_features)
     sub.add_parser("quality", help="data quality report").set_defaults(func=_quality)
     sub.add_parser("migrate", help="apply migrations, seed market_rule").set_defaults(func=_migrate)
-    sub.add_parser("rebuild", help="rebuild parsed tables from raw").set_defaults(func=_rebuild)
+    reb = sub.add_parser("rebuild", help="rebuild parsed tables from raw")
+    reb.add_argument(
+        "--only", action="append", choices=("price_actual", "clearing_curve", "weather")
+    )
+    reb.set_defaults(func=_rebuild)
+    grid = sub.add_parser("grid-report", help="load Grid-India monthly report PDFs given as files")
+    grid.add_argument("pdf", nargs="+", type=Path)
+    grid.set_defaults(func=_grid_report)
     for name, stage in NOT_BUILT.items():
         sub.add_parser(name, help=f"built in Stage {stage}")
     args = parser.parse_args(argv)

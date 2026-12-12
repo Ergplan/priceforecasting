@@ -59,7 +59,7 @@ Not reopened unless Stage 0 finds something materially better; if so, raise it i
 | Markets | IEX DAM and IEX GDAM, 96 blocks: the national unconstrained MCP as the primary target, plus the area clearing price for every IEX bid area. RTM prices are ingested as a feature only | User decision |
 | States | All major states for the demand and supply scenarios; the list is fixed in `config/states.yaml` in Stage 0 | User decision |
 | IEX data | Scraped from the public IEX website: prices, volumes, bids, and the clearing diagrams (aggregate demand and supply curves) | User decision |
-| Weather | Google weather data under the user's existing access, for actuals and forecasts | User already has it |
+| Weather | Open weather data: Open-Meteo for reanalysis actuals (ERA5) and for past forecasts as issued (previous model runs) | User decision, 2026-12-12; replaces Google weather |
 | Long-horizon method | Seasonal pricing (season by time-of-day bands) driven by state-wise demand and supply scenarios and a next-year supply scenario, cross-checked by re-clearing shifted historical curves | User decision; explainable to a regulator or lender |
 | Regulatory source | CERC monthly market monitoring reports and orders | Authoritative volumes, prices and rule changes |
 
@@ -222,7 +222,7 @@ Add drivers and the single feature path. No models.
 Ingest (each its own module, raw-first, with available_at): all-India,
 regional and state-wise demand, energy met, peak met and shortage;
 state-wise generation by fuel and renewable generation; weather actuals
-and forecasts from Google weather data for a fixed list of points weighted
+and forecasts from open weather data (Open-Meteo) for a fixed list of points weighted
 by state load and by solar and wind capacity (temperature, humidity,
 irradiance or cloud, wind speed, rainfall); calendar (weekday, national
 and state holidays, festivals, monsoon flags); slow fundamentals for the

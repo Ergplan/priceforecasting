@@ -1,0 +1,33 @@
+# Points for open weather data (Open-Meteo). Weights are rough shares of load or of
+# installed capacity, set by judgement in Stage 2 and to be replaced by state data
+# once it can be collected (KNOWN-GAPS 2).
+groups:
+  load:        # temperature and humidity where the demand is
+    variables: [temperature_2m, relative_humidity_2m]
+    points:
+      delhi:      {lat: 28.61, lon: 77.21, weight: 0.10}
+      lucknow:    {lat: 26.85, lon: 80.95, weight: 0.12}
+      jaipur:     {lat: 26.91, lon: 75.79, weight: 0.07}
+      chandigarh: {lat: 30.73, lon: 76.78, weight: 0.08}
+      mumbai:     {lat: 19.08, lon: 72.88, weight: 0.13}
+      ahmedabad:  {lat: 23.02, lon: 72.57, weight: 0.10}
+      bhopal:     {lat: 23.26, lon: 77.41, weight: 0.06}
+      kolkata:    {lat: 22.57, lon: 88.36, weight: 0.06}
+      patna:      {lat: 25.59, lon: 85.14, weight: 0.04}
+      chennai:    {lat: 13.08, lon: 80.27, weight: 0.09}
+      bengaluru:  {lat: 12.97, lon: 77.59, weight: 0.08}
+      hyderabad:  {lat: 17.39, lon: 78.49, weight: 0.07}
+  solar:       # irradiance where the solar parks are
+    variables: [shortwave_radiation]
+    points:
+      bhadla:     {lat: 27.54, lon: 71.92, weight: 0.40}
+      khavda:     {lat: 23.85, lon: 69.73, weight: 0.25}
+      pavagada:   {lat: 14.10, lon: 77.28, weight: 0.20}
+      kurnool:    {lat: 15.68, lon: 78.28, weight: 0.15}
+  wind:        # hub-height wind where the wind farms are
+    variables: [wind_speed_100m]
+    points:
+      kutch:       {lat: 23.25, lon: 69.67, weight: 0.35}
+      tirunelveli: {lat: 8.73,  lon: 77.70, weight: 0.35}
+      davangere:   {lat: 14.46, lon: 75.92, weight: 0.30}
+forecast_lead_days: [1, 2, 3, 4, 5, 6, 7]

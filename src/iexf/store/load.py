@@ -9,9 +9,11 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import psycopg
 import yaml
+from psycopg import sql
 
 
 @dataclass(frozen=True)
@@ -182,11 +184,104 @@ def load_curves(conn: psycopg.Connection, rows: Iterable[CurveRow], raw_file_id:
     return changed
 
 
-def clear_parsed(conn: psycopg.Connection) -> None:
-    """Empty the parsed tables so they can be rebuilt from raw files."""
+@dataclass(frozen=True)
+class WeatherRow:
+    point: str
+    variable: str
+    valid_time: datetime
+    lead_days: int
+    value: float
+    available_at: datetime
+
+
+def load_weather(conn: psycopg.Connection, rows: Iterable[WeatherRow], raw_file_id: int) -> int:
+    """Bulk upsert of weather values. Returns rows inserted or changed.
+
+    A changed value is a revision at the source: it becomes available no earlier
+    than the time the revising file was fetched.
+    """
+    rows = list(rows)
+    if not rows:
+        return 0
     with _writer(conn):
-        for table in ("price_actual", "clearing_curve"):
-            n = conn.execute(f"DELETE FROM {table}").rowcount  # noqa: S608
+        fetched = conn.execute(
+            "SELECT fetched_at FROM raw_file WHERE id = %s", (raw_file_id,)
+        ).fetchone()
+        if fetched is None:
+            raise ValueError(f"raw_file {raw_file_id} does not exist")
+        conn.execute(
+            "CREATE TEMP TABLE _w (point text, variable text, valid_time timestamptz, "
+            "lead_days smallint, value real, available_at timestamptz) ON COMMIT DROP"
+        )
+        with conn.cursor().copy("COPY _w FROM STDIN") as copy:
+            for r in rows:
+                copy.write_row(
+                    (r.point, r.variable, r.valid_time, r.lead_days, r.value, r.available_at)
+                )
+        n = conn.execute(
+            """
+            INSERT INTO weather AS w
+            SELECT point, variable, valid_time, lead_days, value, available_at, %s FROM _w
+            ON CONFLICT (point, variable, lead_days, valid_time) DO UPDATE SET
+                value = EXCLUDED.value,
+                available_at = GREATEST(EXCLUDED.available_at, %s),
+                raw_file_id = EXCLUDED.raw_file_id
+            WHERE w.value IS DISTINCT FROM EXCLUDED.value
+            """,
+            (raw_file_id, fetched[0]),
+        ).rowcount
+        if n:
+            _audit(conn, "weather", "upsert", n, raw_file_id)
+    return n
+
+
+def load_state_month(
+    conn: psycopg.Connection, rows: Iterable[Any], available_at: datetime, raw_file_id: int
+) -> int:
+    """Upsert state-month rows (iexf.ingest.grid_monthly.StateMonth)."""
+    changed = 0
+    with _writer(conn):
+        for r in rows:
+            changed += conn.execute(
+                """
+                INSERT INTO state_month AS s (state, region, month, energy_req_mu, energy_met_mu,
+                    peak_demand_mw, peak_met_mw, available_at, raw_file_id)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (state, month) DO UPDATE SET
+                    energy_req_mu = EXCLUDED.energy_req_mu, energy_met_mu = EXCLUDED.energy_met_mu,
+                    peak_demand_mw = EXCLUDED.peak_demand_mw, peak_met_mw = EXCLUDED.peak_met_mw,
+                    raw_file_id = EXCLUDED.raw_file_id
+                WHERE (s.energy_req_mu, s.energy_met_mu, s.peak_demand_mw, s.peak_met_mw)
+                    IS DISTINCT FROM (EXCLUDED.energy_req_mu, EXCLUDED.energy_met_mu,
+                                      EXCLUDED.peak_demand_mw, EXCLUDED.peak_met_mw)
+                """,
+                (
+                    r.state,
+                    r.region,
+                    r.month,
+                    r.energy_req_mu,
+                    r.energy_met_mu,
+                    r.peak_demand_mw,
+                    r.peak_met_mw,
+                    available_at,
+                    raw_file_id,
+                ),
+            ).rowcount
+        if changed:
+            _audit(conn, "state_month", "upsert", changed, raw_file_id)
+    return changed
+
+
+REBUILDABLE = ("price_actual", "clearing_curve", "weather")
+
+
+def clear_parsed(conn: psycopg.Connection, tables: tuple[str, ...] = REBUILDABLE) -> None:
+    """Empty parsed tables so they can be rebuilt from raw files."""
+    if set(tables) - set(REBUILDABLE):
+        raise ValueError(f"not rebuildable: {set(tables) - set(REBUILDABLE)}")
+    with _writer(conn):
+        for table in tables:
+            n = conn.execute(sql.SQL("DELETE FROM {}").format(sql.Identifier(table))).rowcount
             _audit(conn, table, "clear_for_rebuild", n, None)
 
 

@@ -1,0 +1,19 @@
+# Each horizon: which delivery dates it covers relative to the issue date D0 (IST),
+# and which feature groups it may use. Nothing else may reach a horizon's features.
+horizons:
+  day_ahead:
+    first_day: 1
+    last_day: 1
+    groups: [calendar, price_recent, price_seasonal, rtm_recent, weather_forecast, weather_normal, curve]
+  week_ahead:
+    first_day: 2
+    last_day: 8
+    groups: [calendar, price_recent, price_seasonal, weather_forecast, weather_normal]
+  month_ahead:
+    first_day: 1
+    last_day: 30
+    groups: [calendar, price_seasonal, weather_normal]
+  year_ahead:
+    first_day: 1
+    last_day: 365
+    groups: [calendar, price_seasonal, weather_normal]
