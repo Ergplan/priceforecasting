@@ -99,17 +99,118 @@ class BacktestResult:
     train_days: int = 365
 
 
-def _training_frame(
-    cache_: dict[datetime, pl.DataFrame], view: DataView, market: str, issue: datetime, days: int
+def with_cap(df: pl.DataFrame, caps: pl.DataFrame, market: str) -> pl.DataFrame:
+    """Add the cap in force on each delivery date (regulation, known in advance)."""
+    rule = caps.filter(pl.col("market") == market).select("valid_from", "valid_to", "cap")
+    out = (
+        df.join(rule, how="cross")
+        .filter(
+            (pl.col("delivery_date") >= pl.col("valid_from"))
+            & (pl.col("delivery_date") <= pl.col("valid_to"))
+        )
+        .drop("valid_from", "valid_to")
+    )
+    if out.height != df.height:
+        raise ValueError("a target row has no market rule, or more than one")
+    return out
+
+
+def training_frame(
+    frames: list[pl.DataFrame], view: DataView, market: str, issue: datetime
 ) -> pl.DataFrame:
-    """Feature rows of earlier issues whose outcome was already public at `issue`."""
-    known = view.prices.filter(
-        (pl.col("market") == market) & (pl.col("available_at") <= issue.astimezone(UTC))
-    ).select(*KEY, pl.col("price").alias("actual"))
-    frames = [f for t, f in cache_.items() if issue - timedelta(days=days) <= t < issue]
+    """Feature rows of earlier issues joined to the outcomes already public at `issue`.
+
+    `actual` is the realised price of `market`; `actual_dam` and `actual_gdam` are
+    there for models that forecast one market through the other.
+    """
     if not frames:
         return pl.DataFrame()
-    return pl.concat(frames, how="diagonal_relaxed").join(known, on=KEY, how="inner")
+    public = view.prices.filter(pl.col("available_at") <= issue.astimezone(UTC))
+    out = pl.concat(frames, how="diagonal_relaxed").join(
+        public.filter(pl.col("market") == market).select(*KEY, pl.col("price").alias("actual")),
+        on=KEY,
+        how="inner",
+    )
+    for other in ("DAM", "GDAM"):
+        out = out.join(
+            public.filter(pl.col("market") == other).select(
+                *KEY, pl.col("price").alias(f"actual_{other.lower()}")
+            ),
+            on=KEY,
+            how="left",
+        )
+    return out
+
+
+def run_many(
+    models: list[Model],
+    view: DataView,
+    market: str,
+    horizon: str,
+    start: date,
+    end: date,
+    train_days: int = 365,
+    feature_fn: FeatureFn = features.build,
+    log: Callable[[str], None] = lambda _: None,
+) -> list[BacktestResult]:
+    """Issue `horizon` forecasts for `market` from every model at every scheduled time.
+
+    Features are built once per issue and shared by the models. Features for issues
+    in the `train_days` before `start` are built first so the first fit has data.
+    Each model is refitted on the first issue and on each retrain day, on outcomes
+    public at that moment.
+    """
+    warmup = issue_times(horizon, start - timedelta(days=train_days), start - timedelta(days=1))
+    scored = issue_times(horizon, start, end)
+    if not scored:
+        raise ValueError(f"no {horizon} issue is scheduled between {start} and {end}")
+    cache_: dict[datetime, pl.DataFrame] = {}
+    outputs: list[list[pl.DataFrame]] = [[] for _ in models]
+    refits = 0
+    skipped = 0
+    for n, issue in enumerate([*warmup, *scored]):
+        try:
+            feats = with_cap(feature_fn(view, issue, horizon, market), view.caps, market)
+        except ValueError as exc:  # e.g. not enough history to have a latest day
+            log(f"{issue.date()}: no features ({exc})")
+            skipped += issue >= scored[0]
+            continue
+        cache_[issue] = feats
+        if issue < scored[0]:
+            continue
+        if refits == 0 or is_refit_day(issue):
+            frames = [
+                f for t, f in cache_.items() if issue - timedelta(days=train_days) <= t < issue
+            ]
+            train = training_frame(frames, view, market, issue)
+            for model in models:
+                model.fit(train)
+            refits += 1
+        naive = feats.select(
+            *KEY, "lead_day", "issue_time", naive_point(market, horizon).alias("naive")
+        )
+        for model, out in zip(models, outputs, strict=True):
+            pred = model.predict(feats)
+            if pred.height != feats.height or pred.select(KEY).is_duplicated().any():
+                raise ValueError(f"{model.name} did not return one row per target block")
+            pred = pred.select(*KEY, "q10", "q50", "q90").join(naive, on=KEY, how="inner")
+            out.append(bound(pred.filter(pl.col("q50").is_not_null()), view.caps, market))
+        if n % 100 == 0:
+            log(f"{market} {horizon}: issued {issue.date()}")
+        for old in [t for t in cache_ if t < issue - timedelta(days=train_days + 1)]:
+            del cache_[old]
+    actual = view.prices.filter(pl.col("market") == market).select(
+        *KEY, pl.col("price").alias("actual")
+    )
+    results = []
+    for model, out in zip(models, outputs, strict=True):
+        forecasts = pl.concat(out) if out else pl.DataFrame()
+        if forecasts.height:
+            forecasts = forecasts.join(actual, on=KEY, how="left")
+        results.append(
+            BacktestResult(model.name, market, horizon, forecasts, refits, skipped, train_days)
+        )
+    return results
 
 
 def run(
@@ -123,54 +224,8 @@ def run(
     feature_fn: FeatureFn = features.build,
     log: Callable[[str], None] = lambda _: None,
 ) -> BacktestResult:
-    """Issue `horizon` forecasts for `market` at every scheduled time in [start, end].
-
-    Features for issues in the `train_days` before `start` are built first so the
-    first fit has data. The model is refitted on the first issue and on each
-    retrain day, on outcomes public at that moment.
-    """
-    warmup = issue_times(horizon, start - timedelta(days=train_days), start - timedelta(days=1))
-    scored = issue_times(horizon, start, end)
-    if not scored:
-        raise ValueError(f"no {horizon} issue is scheduled between {start} and {end}")
-    cache_: dict[datetime, pl.DataFrame] = {}
-    outputs = []
-    refits = 0
-    skipped = 0
-    for n, issue in enumerate([*warmup, *scored]):
-        try:
-            feats = feature_fn(view, issue, horizon, market)
-        except ValueError as exc:  # e.g. not enough history to have a latest day
-            log(f"{issue.date()}: no features ({exc})")
-            skipped += issue >= scored[0]
-            continue
-        cache_[issue] = feats
-        if issue < scored[0]:
-            continue
-        if refits == 0 or is_refit_day(issue):
-            train = _training_frame(cache_, view, market, issue, train_days)
-            model.fit(train)
-            refits += 1
-        pred = model.predict(feats)
-        if pred.height != feats.height or pred.select(KEY).is_duplicated().any():
-            raise ValueError(f"{model.name} did not return one row per target block")
-        naive = feats.select(
-            *KEY, "lead_day", "issue_time", naive_point(market, horizon).alias("naive")
-        )
-        pred = pred.join(naive, on=KEY, how="inner")
-        usable = pred.filter(pl.col("q50").is_not_null())
-        outputs.append(bound(usable, view.caps, market))
-        if n % 100 == 0:
-            log(f"{market} {horizon} {model.name}: issued {issue.date()}")
-        for old in [t for t in cache_ if t < issue - timedelta(days=train_days + 1)]:
-            del cache_[old]
-    forecasts = pl.concat(outputs) if outputs else pl.DataFrame()
-    if forecasts.height:
-        actual = view.prices.filter(pl.col("market") == market).select(
-            *KEY, pl.col("price").alias("actual")
-        )
-        forecasts = forecasts.join(actual, on=KEY, how="left")
-    return BacktestResult(model.name, market, horizon, forecasts, refits, skipped, train_days)
+    """`run_many` for one model."""
+    return run_many([model], view, market, horizon, start, end, train_days, feature_fn, log)[0]
 
 
 def corrupt_after(view: DataView, instant: datetime) -> DataView:

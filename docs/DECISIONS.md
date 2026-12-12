@@ -24,3 +24,8 @@
 | 2026-12-12 | A weather aggregate exists only when every point of its group has a value | Agent, after review |
 | 2026-12-12 | IEX price data may be used by the company (answer to the terms-of-use question raised in Stage 1). The bulk clearing-curve backfill stays on hold until confirmed separately | User |
 | 2026-12-12 | Forecasts come from several models, not one: the Stage 4 model set (LightGBM quantile, regularised linear, seasonal naive) is scored side by side in the backtest and combined by quantile averaging; confirms the locked decision | User |
+| 2026-12-12 | User asked to continue the build for 8 hours without stopping at each stage; stage reports are still written and pushed per stage | User |
+| 2026-12-12 | Backtest forecasts are stored as Parquet, not in a `backtest_forecast` table (millions of rows per run); run records and metrics are in the database | Agent |
+| 2026-12-12 | Cap handling: a classifier gives P(block clears at cap); each quantile above 1 minus that probability is set to the cap | Agent |
+| 2026-12-12 | Primary metric for promotion: relative MAE against the seasonal naive over the whole backtest window; the champion table is an append-only log | Agent |
+| 2026-12-12 | Models are refitted on the 1st and 16th on a trailing 365 days of issues | Agent |

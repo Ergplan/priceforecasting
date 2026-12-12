@@ -36,3 +36,8 @@
 | 32 | Year-ahead backtest: only issues from 2024 on are scored and most year-ahead targets issued after December 2025 have no outcome yet; few independent months | Year-ahead level errors rest on a small sample; treat as indicative | Stage 3 |
 | 33 | The leakage audit re-issues a sample of issue times (not every one) per market and horizon | A leak that appears only on unsampled dates would be missed; the feature-level leakage test covers the function itself | Stage 3 |
 | 34 | Baseline P10 and P90 are empirical error quantiles by lead bucket and time-of-day group; not conditioned on season or price level | Baseline intervals are miscalibrated in the evening peak; Stage 4 models are judged on pinball loss against it | Stage 3 |
+| 35 | No area-price models: the Stage 4 area work (split probability and spread per bid area) cannot be built without area price history | Only the national MCP is forecast; areas are absent from every output | Stage 4 |
+| 36 | The linear model's P10 and P90 come from its in-sample residuals | Its intervals are somewhat too narrow; the backtest coverage figure shows by how much | Stage 4 |
+| 37 | Weather forecast features start in 2024 (humidity, radiation, wind) and curve features are absent; models trained on windows before that see them as missing | Early backtest months rely on price and calendar features | Stage 4 |
+| 38 | Hyperparameters of the LightGBM and linear models are fixed defaults, not tuned | Accuracy is a floor, not a ceiling; tuning must be done inside the rolling backtest to stay honest | Stage 4 |
+| 39 | Fitted models are stored as local pickle files under `data/models/`; not yet in the blob store | Models are lost with the container; they are refitted from data by `iexf train` | Stage 4 |

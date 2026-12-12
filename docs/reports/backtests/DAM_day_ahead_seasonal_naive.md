@@ -1,6 +1,8 @@
 # Backtest: seasonal_naive, DAM, day_ahead
 
-Run `c77ffb15980d`. Issues 2024-01-01 to 2026-12-11 (1076 issues, 71 refits). 103,296 block forecasts, of which 103,296 have a known outcome and are scored. Prices in Rs/MWh. All figures are out of sample.
+Run `e1faeb9b6af3`. Issues 2024-01-01 to 2026-12-11 (1076 issues, 71 refits). 103,296 block forecasts, of which 103,296 have a known outcome and are scored. Prices in Rs/MWh. All figures are out of sample.
+
+Scheduled issues with no forecast (not enough history): 0. Leakage audit: passed on 5 sampled issues.
 
 `rmae` is this model's MAE divided by the seasonal-naive MAE on the same rows (below 1 beats the baseline). `coverage_10_90` is the share of outcomes between P10 and P90 (80% if calibrated). `cap_hit_rate` is the share of blocks that cleared at the cap whose P90 reached 95% of the cap.
 

@@ -1,0 +1,7 @@
+# Seasons used to report accuracy by regime (and, from Stage 5, the seasonal curves).
+# month number -> season
+seasons:
+  winter: [12, 1, 2]
+  summer: [3, 4, 5]
+  monsoon: [6, 7, 8, 9]
+  post_monsoon: [10, 11]
