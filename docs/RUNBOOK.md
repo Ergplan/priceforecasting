@@ -103,8 +103,9 @@ nothing else). It never computes a forecast.
 - Local: `cd web && npm install && npm run dev` with `DATABASE_URL_READONLY` in `web/.env.local`.
 - Checks: `npm run typecheck`, `npm test`, `npm run build`.
 - Production: Vercel project `joulewise-forecasting` (team Aayuda Energy), served at
-  `forecasting.joulewise.tech`, functions in region `sin1`, Node 22, Vercel Authentication on
-  for every environment (an anonymous visitor is sent to the Vercel login). First deployed on
+  `forecasting.joulewise.tech`, functions in region `iad1`, Node 22, public since 2026-12-12 (user decision): no login on the
+  domain or on `joulewise-forecasting.vercel.app`; Vercel Authentication still covers the
+  per-deployment URLs. To close it again set the project's Vercel Authentication to all deployments. First deployed on
   2026-12-12 by uploading the files of `web/` (the project is not linked to the Git repository
   yet, because the web code is not on the default branch). Redeploy the same way, or link the
   repository with root directory `web` once the branch is merged.

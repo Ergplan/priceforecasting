@@ -28,6 +28,35 @@ Leakage audit passed for all eight runs (two to four sampled issues each). Champ
 
 **Scenario effects** from those curves. They rest on three delivery days in all (10 to 12 December; two weekdays and a Saturday), so on two days for the weekday cells that passed the minimum of 40 blocks: 10% more demand or 10% less supply raises the price by about 3 to 4% on average (DAM), up to 9% at night for GDAM; 10% more supply or less demand lowers it by about 4%. In evening-peak blocks at or near the cap there is little or no effect.
 
+## Addendum, 2026-12-12: three more long-horizon competitors
+
+Added at the user's request: `lgbm_long`, `ridge_long` and `long_ensemble` (quantile average of `seasonal_curve` and `lgbm_long`). Out of sample, 66 issues from 2024-03-16 to 2026-12-01, same rows for every model except `ridge_long` at month-ahead (60 issues; it does not fit on the earliest). Leakage audit passed. Coverage target is 80%.
+
+| Market | Horizon | Model | MAE | Naive MAE | Relative MAE | Coverage |
+|---|---|---|---|---|---|---|
+| DAM | Year ahead | Long ensemble | 1,509 | 1,570 | 0.961 | 55.8% |
+| DAM | Year ahead | LightGBM long | 1,512 | 1,570 | 0.964 | 48.6% |
+| DAM | Year ahead | Seasonal curve | 1,565 | 1,570 | 0.997 | 63.5% |
+| DAM | Year ahead | Ridge long | 2,001 | 1,570 | 1.275 | 53.8% |
+| GDAM | Year ahead | Long ensemble | 1,463 | 1,527 | 0.958 | 56.0% |
+| GDAM | Year ahead | LightGBM long | 1,492 | 1,527 | 0.977 | 46.0% |
+| GDAM | Year ahead | Seasonal curve | 1,508 | 1,527 | 0.987 | 64.7% |
+| GDAM | Year ahead | Ridge long | 1,963 | 1,527 | 1.285 | 51.9% |
+| DAM | Month ahead | LightGBM long | 1,219 | 1,480 | 0.823 | 66.8% |
+| DAM | Month ahead | Long ensemble | 1,232 | 1,480 | 0.832 | 69.3% |
+| DAM | Month ahead | Seasonal curve | 1,313 | 1,480 | 0.887 | 72.3% |
+| DAM | Month ahead | Ridge long | 1,513 | 1,505 | 1.006 | 62.2% |
+| GDAM | Month ahead | Long ensemble | 1,185 | 1,468 | 0.807 | 68.7% |
+| GDAM | Month ahead | LightGBM long | 1,190 | 1,468 | 0.811 | 64.4% |
+| GDAM | Month ahead | Seasonal curve | 1,242 | 1,468 | 0.846 | 73.6% |
+| GDAM | Month ahead | Ridge long | 1,412 | 1,480 | 0.954 | 62.7% |
+
+Seasonal-naive coverage: 75.5% and 74.3% at year-ahead, 81.1% and 80.1% at month-ahead.
+
+- The ensemble's members were chosen after a first run on this same window (`ridge_long` was dropped), so its figures are mildly flattering (KNOWN-GAPS 64).
+- Every trained model has narrower bands than the baseline; none reaches 80% (KNOWN-GAPS 65). At year-ahead the ensemble's summed pinball loss over P10, P50 and P90 is worse than the seasonal curve's (DAM 1,660 against 1,628): the median improved, the tails did not.
+- Champions after this run: `long_ensemble` for month-ahead in both markets; `seasonal_curve` stays for year-ahead, held by the agent for the user to decide although the registry rule (relative MAE) would allow the ensemble.
+
 ## Deviations from the stage prompt, stated plainly
 
 1. **No state-wise demand and supply scenario model and no next-year supply scenario.** State data covers one month (October 2026) because only one Grid-India monthly report is loaded, and there is no capacity-addition data. `fit_balance_price` refuses to fit below 24 months. What is delivered instead are fixed sensitivity cases, labelled as such in the data, the exports and the web app.

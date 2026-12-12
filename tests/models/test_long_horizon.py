@@ -82,14 +82,30 @@ def test_thinning_is_even_and_repeatable() -> None:
     assert thin(df, 5000).height == 1000
 
 
-def test_long_ensemble_is_the_three_long_models() -> None:
+def test_long_ensemble_members() -> None:
     assert ensemble.members_for("year_ahead") == (
         "long_ensemble",
-        ("seasonal_curve", "lgbm_long", "ridge_long"),
+        ("seasonal_curve", "lgbm_long"),
     )
     assert ensemble.members_for("day_ahead") == ("ensemble", ("lgbm", "lear"))
     model = make_model("long_ensemble", "DAM", "year_ahead")
     assert model.name == "long_ensemble"
-    assert [m.name for m in model.members] == ["seasonal_curve", "lgbm_long", "ridge_long"]  # type: ignore[attr-defined]
+    assert [m.name for m in model.members] == ["seasonal_curve", "lgbm_long"]  # type: ignore[attr-defined]
     assert make_model("lgbm_long", "GDAM", "month_ahead").name == "lgbm_long"
     assert make_model("ridge_long", "GDAM", "month_ahead").name == "ridge_long"
+
+
+def test_lgbm_band_comes_from_held_out_issues(view: DataView) -> None:
+    issues = harness.issue_times("month_ahead", date(2023, 9, 1), date(2024, 4, 30))
+    frames = [build(view, issue, "month_ahead", "DAM") for issue in issues]
+    train = harness.training_frame(frames, view, "DAM", T)
+    # a market with noise the inputs cannot explain: the band must be about as wide as it
+    noise = pl.Series("n", [((i * 2654435761) % 1000) / 1000 - 0.5 for i in range(train.height)])
+    noisy = train.with_columns((pl.col("actual") * (1 + 0.4 * noise)).alias("actual"))
+    model = LgbmLong("DAM", "month_ahead")
+    model.fit(noisy)
+    assert model.fitted_on["issues"] == len(issues)
+    pred = model.predict(noisy).with_columns(noisy["actual"])
+    inside = ((pred["actual"] >= pred["q10"]) & (pred["actual"] <= pred["q90"])).mean()
+    assert 0.7 < inside < 0.9  # type: ignore[operator]
+    assert (pred["q10"] <= pred["q50"]).all() and (pred["q50"] <= pred["q90"]).all()

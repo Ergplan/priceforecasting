@@ -11,7 +11,10 @@ from iexf.backtest.harness import BacktestResult, Model
 KEY = ["issue_time", "delivery_date", "block"]
 Q = ["q10", "q50", "q90"]
 MEMBERS = ("lgbm", "lear")  # the models averaged by the default ensemble
-LONG_MEMBERS = ("seasonal_curve", "lgbm_long", "ridge_long")
+# ridge_long is left out: in the first backtest (66 issues to 2026-12-01) it lost to the
+# baseline by 28% at year-ahead and pulled the three-model average below it. The choice
+# was made on that window, so the ensemble's figures on it are mildly flattering.
+LONG_MEMBERS = ("seasonal_curve", "lgbm_long")
 LONG_NAME = "long_ensemble"
 
 

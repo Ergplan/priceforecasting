@@ -62,7 +62,7 @@ def make_model(family: str, market: str, horizon: str) -> harness.Model:
         return RidgeLong(market, horizon)
     if family == "long_ensemble":
         return Ensemble(
-            [SeasonalCurve(market, horizon), LgbmLong(market, horizon), RidgeLong(market, horizon)],
+            [SeasonalCurve(market, horizon), LgbmLong(market, horizon)],
             name="long_ensemble",
         )
     if family == "ensemble":

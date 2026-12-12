@@ -5,7 +5,8 @@ change in the general price level between training and use does not carry over:
 
     actual / mean365  =  f(calendar, lead, seasonal index, shape, recent departure, ...)
 
-`LgbmLong` is gradient-boosted quantile regression (one model per quantile).
+`LgbmLong` is gradient-boosted regression for the median, with P10 and P90 from its
+errors on training issues it was not fitted on.
 `RidgeLong` is a ridge regression on seasonal harmonics and the same ratios. It learns
 the departure from the seasonal norm (month index x shape), so that where it has
 little to go on it returns to the norm; its inputs are clipped to the range seen in
@@ -28,12 +29,13 @@ import polars as pl
 from sklearn.linear_model import Ridge
 
 from iexf.backtest.metrics import with_block_group
-from iexf.models.common import QUANTILES, empty_prediction, frame, matrix
+from iexf.models.common import empty_prediction, matrix
 from iexf.models.seasonal_curve import with_recent_shape
 
 MIN_ROWS = 20_000
 MAX_ROWS = 150_000  # rows a fit uses; more are thinned evenly
 MIN_SAMPLES = 2000
+FOLDS = 3  # groups of training issues held out in turn to measure the error band
 RIDGE_ALPHA = 10.0
 FADES = (10.0, 30.0, 90.0)  # days over which today's departure from the norm fades
 CLIP = 3.0  # standard deviations beyond which a ridge input is held
@@ -108,52 +110,114 @@ def _labelled(train: pl.DataFrame, market: str) -> pl.DataFrame:
     )
 
 
+def _booster(seed: int) -> lgb.LGBMRegressor:
+    return lgb.LGBMRegressor(
+        objective="quantile",
+        alpha=0.5,
+        n_estimators=200,
+        learning_rate=0.05,
+        num_leaves=31,
+        min_child_samples=200,
+        subsample=0.8,
+        subsample_freq=1,
+        colsample_bytree=0.8,
+        reg_lambda=1.0,
+        random_state=seed,
+        n_jobs=4,
+        verbose=-1,
+    )
+
+
+def residual_bands(scored: pl.DataFrame) -> tuple[pl.DataFrame, tuple[float, float]]:
+    """P10 and P90 of the residual `_r` by lead month and time-of-day group, and overall."""
+    scored = with_block_group(scored).with_columns((pl.col("lead_day") // 30).alias("lead_month"))
+    overall = (float(scored["_r"].quantile(0.1) or 0.0), float(scored["_r"].quantile(0.9) or 0.0))
+    bands = (
+        scored.group_by("lead_month", "block_group")
+        .agg(
+            pl.col("_r").quantile(0.1).alias("r10"),
+            pl.col("_r").quantile(0.9).alias("r90"),
+            pl.len().alias("_n"),
+        )
+        .filter(pl.col("_n") >= MIN_SAMPLES // 4)
+        .drop("_n")
+    )
+    return bands, overall
+
+
+def with_bands(
+    data: pl.DataFrame, centre: np.ndarray, bands: pl.DataFrame, overall: tuple[float, float]
+) -> pl.DataFrame:
+    """P10, P50, P90 in ratio units from a centre and residual bands, row order kept."""
+    return (
+        with_block_group(data)
+        .with_columns(pl.Series("_c", centre), (pl.col("lead_day") // 30).alias("lead_month"))
+        .join(bands, on=["lead_month", "block_group"], how="left", maintain_order="left")
+        .with_columns(
+            (pl.col("_c") + pl.col("r10").fill_null(overall[0])).alias("_q10"),
+            (pl.col("_c") + pl.col("r90").fill_null(overall[1])).alias("_q90"),
+        )
+    )
+
+
 @dataclass
 class LgbmLong:
+    """P50 from boosted trees; P10 and P90 from its errors on issues it was not fitted on.
+
+    The training issues are split into `FOLDS` groups; each group is forecast by a model
+    fitted on the others, and the quantiles of those errors, by lead month and time-of-day
+    group, are the band. (Quantile trees fitted directly gave bands that held 40% of
+    outcomes at year-ahead instead of 80%.)
+    """
+
     market: str
     horizon: str
     name: str = "lgbm_long"
     seed: int = 7
     fitted_on: dict = field(default_factory=dict)
     _columns: list[str] = field(default_factory=list, repr=False)
-    _models: list[lgb.LGBMRegressor] = field(default_factory=list, repr=False)
+    _model: lgb.LGBMRegressor | None = field(default=None, repr=False)
+    _bands: pl.DataFrame | None = field(default=None, repr=False)
+    _global: tuple[float, float] = (0.0, 0.0)
 
     def fit(self, train: pl.DataFrame) -> None:
-        self._models, self._columns, self.fitted_on = [], [], {}
+        self._model, self._bands, self._columns, self.fitted_on = None, None, [], {}
         data = _labelled(train, self.market)
         if data.height < MIN_ROWS:
             return
         data = thin(data)
         self._columns = input_columns(data)
         x, y = matrix(data, self._columns), data["_y"].to_numpy()
-        for q in QUANTILES:
-            model = lgb.LGBMRegressor(
-                objective="quantile",
-                alpha=q,
-                n_estimators=200,
-                learning_rate=0.05,
-                num_leaves=31,
-                min_child_samples=200,
-                subsample=0.8,
-                subsample_freq=1,
-                colsample_bytree=0.8,
-                reg_lambda=1.0,
-                random_state=self.seed,
-                n_jobs=4,
-                verbose=-1,
-            )
-            model.fit(x, y)
-            self._models.append(model)
-        self.fitted_on = {"rows": data.height, "issues": data["issue_time"].n_unique()}
+        issues = data["issue_time"].unique().sort()
+        fold_of = pl.DataFrame({"issue_time": issues, "_fold": np.arange(issues.len()) % FOLDS})
+        fold = data.join(fold_of, on="issue_time", how="left", maintain_order="left")[
+            "_fold"
+        ].to_numpy()
+        resid = np.full(data.height, np.nan)
+        if issues.len() >= FOLDS:
+            for k in range(FOLDS):
+                held = fold == k
+                part = _booster(self.seed).fit(x[~held], y[~held])
+                resid[held] = y[held] - np.asarray(part.predict(x[held]))
+        self._model = _booster(self.seed).fit(x, y)
+        if np.isnan(resid).all():  # too few issues to hold any out
+            resid = y - np.asarray(self._model.predict(x))
+        self._bands, self._global = residual_bands(data.with_columns(pl.Series("_r", resid)))
+        self.fitted_on = {"rows": data.height, "issues": issues.len()}
 
     def predict(self, features: pl.DataFrame) -> pl.DataFrame:
-        if not self._models:
+        if self._model is None or self._bands is None:
             return empty_prediction(features)
         data = ratios(features, self.market)
-        level = data[f"{self.market.lower()}_mean365"].cast(pl.Float64).to_numpy()
-        x = matrix(data, self._columns)
-        q = np.column_stack([np.asarray(m.predict(x)) for m in self._models]) * level[:, None]
-        return frame(features, q)
+        level = pl.col(f"{self.market.lower()}_mean365")
+        centre = np.asarray(self._model.predict(matrix(data, self._columns)))
+        return with_bands(data, centre, self._bands, self._global).select(
+            "delivery_date",
+            "block",
+            (pl.col("_q10") * level).alias("q10"),
+            (pl.col("_c") * level).alias("q50"),
+            (pl.col("_q90") * level).alias("q90"),
+        )
 
 
 @dataclass
