@@ -209,10 +209,13 @@ def load_weather(conn: psycopg.Connection, rows: Iterable[WeatherRow], raw_file_
         ).fetchone()
         if fetched is None:
             raise ValueError(f"raw_file {raw_file_id} does not exist")
+        # may run several times inside one outer transaction (rebuild), so reuse the table
         conn.execute(
-            "CREATE TEMP TABLE _w (point text, variable text, valid_time timestamptz, "
-            "lead_days smallint, value real, available_at timestamptz) ON COMMIT DROP"
+            "CREATE TEMP TABLE IF NOT EXISTS _w (point text, variable text, "
+            "valid_time timestamptz, lead_days smallint, value real, "
+            "available_at timestamptz) ON COMMIT DROP"
         )
+        conn.execute("TRUNCATE _w")
         with conn.cursor().copy("COPY _w FROM STDIN") as copy:
             for r in rows:
                 copy.write_row(

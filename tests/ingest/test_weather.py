@@ -98,8 +98,9 @@ def test_ingest_loads_and_is_idempotent(conn) -> None:
     assert conn.execute("SELECT max(available_at) FROM weather").fetchone() == (later,)
     # and the parsed table can be rebuilt from raw
     before = conn.execute("SELECT count(*) FROM weather").fetchone()
-    load.clear_parsed(conn)
-    weather.rebuild_weather(conn, POINTS)
+    with conn.transaction():  # as `iexf rebuild` does: several files in one transaction
+        load.clear_parsed(conn)
+        weather.rebuild_weather(conn, POINTS)
     assert conn.execute("SELECT count(*) FROM weather").fetchone() == before
     with pytest.raises(Exception, match="may only be written"):
         conn.execute("DELETE FROM weather")
