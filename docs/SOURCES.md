@@ -25,15 +25,19 @@ Findings:
 - **Clearing diagram images:** the page gives a JPEG URL per block on `doc.iexindia.com`. A direct request is refused (HTTP 403). Under operating rule 8 this is an explicit block and is not worked around. The bucketed data above is what the engine uses.
 - **Area prices: not found.** The page lists 13 bid areas plus `MKT`, and builds a `bidArea` parameter, but the server returned identical national records for `bidArea=S3`, `N2` and `MKT`. The `congestion` flag per block is available. Where it is NO, every area price equals the MCP. The source for area prices in congested blocks is still to be found (see KNOWN-GAPS).
 - **Reachability:** every IEX request from this foreign cloud server returned HTTP 200. No throttling seen at about 25 requests.
-- **robots.txt and terms of use:** not yet read. To do before the Stage 1 backfill.
-- **Publication times:** not yet established (when tomorrow's DAM and GDAM results appear on the page).
+- **robots.txt:** none; the URL returns the site's 404 page (checked 2026-12-12).
+- **Terms of use** (`/terms-of-uses`, read 2026-12-12): "You may use the Content only for personal, non-commercial purpose. Except as expressly authorized by IEX you must not download, copy, extract or distribute the Content in any manner." Scraping for a commercial forecasting product is outside what these terms allow without IEX's authorisation. Raised with the user in the Stage 1 report; scraping is the user's decision (rule 8).
+- **Publication times:** still not established. `available_at` is therefore assumed for all history: DAM and GDAM at 16:00 IST on the day before delivery, RTM at the start of the delivery block. Both are meant to be later than real publication; the DAM and GDAM figure needs confirming by watching the page on a live day, and the RTM figure is safe by construction for price but not confirmed for `final_scheduled_volume`.
+- **Range requests:** 31-day ranges work for all three markets (about 0.3 to 1 MB per page). The full price history took 171 requests.
+- **Backfill result (2026-12-12):** DAM and GDAM 1 April 2022 to 12 December 2026, 1,717 days, every day with 96 blocks. RTM the same span, with 2 blocks missing on 17 July 2024 (missing at the source page as fetched).
+- **Price caps seen in the data:** up to 20,000 on delivery dates 1 and 2 April 2022; never above 12,000 from 3 April 2022; never above 10,000 after 30 March 2023.
 
 ## Other sources
 
 | Source | Status on 2026-12-11 |
 |---|---|
 | Grid-India / NLDC (grid-india.in, report.grid-india.in, posoco.in) | **Connection reset from this server.** Likely reachable only from Indian networks; needs the Mac mini or another route. State demand and generation data depend on this. |
-| CERC (cercind.gov.in) | Reachable. `market_monitoring.html` exists; the report list and tables are not yet examined. Price cap orders not yet located. |
+| CERC (cercind.gov.in) | Reachable. `market_monitoring.html` exists; monthly reports are PDFs under `/<year>/market_monitoring/`. Price cap orders located by search but not yet read: order of 1 April 2022 (Rs 12/kWh, DAM and RTM), extended to all segments on 6 May 2022; order 04/SM/2023 (Rs 10/kWh for segments other than HP-DAM). |
 | CEA (cea.nic.in) | Home page reachable; the installed capacity report URL tried returned 404. Correct URLs to be found in Stage 2. |
 | National Power Portal (npp.gov.in) | Responds with a redirect; not examined. |
 | Google weather | Host `weather.googleapis.com` is reachable and returns 403 without a key. Product, key, variables and availability of past forecasts are open questions for the user. |

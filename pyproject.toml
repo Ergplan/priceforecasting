@@ -3,7 +3,11 @@ name = "iexf"
 version = "0.0.1"
 description = "IEX DAM and GDAM price forecasting engine"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "httpx>=0.29.0",
+    "psycopg[binary]>=3.3.10",
+    "pyyaml>=6.0.4",
+]
 
 [project.scripts]
 iexf = "iexf.cli:main"

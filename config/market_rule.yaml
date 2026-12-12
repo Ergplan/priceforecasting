@@ -1,22 +1,25 @@
-# Price floor and cap by market and period, Rs/MWh.
-# "observed" = seen in IEX data during Stage 0. Exact effective dates must be
-# confirmed from the CERC orders before Stage 1 loads this table (verified: false).
+# Price floor and cap by market and period, Rs/MWh, by delivery date.
+# Dates of the first two periods are read from the loaded IEX data (the highest
+# price on each delivery date). The 2023 change date is the one reported for CERC
+# order 04/SM/2023 and is consistent with the data (no price above 10000 after
+# 2023-03-30), but the orders themselves have not yet been read: verified is false.
 rules:
   - market: [DAM, GDAM, RTM]
     cap: 20000
-    valid_to: "2022 (exact date unverified)"
-    evidence: "DAM MCP of 20000.00 on delivery date 2022-04-01, block 1"
+    valid_from: 2022-04-01
+    valid_to: 2022-04-02
+    evidence: "IEX data: prices up to 20000 on delivery dates 2022-04-01 and 2022-04-02"
     verified: false
   - market: [DAM, GDAM, RTM]
     cap: 12000
-    valid_from: "2022 (exact date unverified)"
-    valid_to: "2023 (exact date unverified)"
-    evidence: "Aggregate demand-supply data for 2023-01-01 has 12 price buckets, to 12000"
+    valid_from: 2022-04-03
+    valid_to: 2023-04-03
+    evidence: "IEX data: daily maximum never above 12000 from 2022-04-03; CERC order of 2022-04-01 (Rs 12/kWh for DAM and RTM), extended 2022-05-06"
     verified: false
   - market: [DAM, GDAM, RTM]
     cap: 10000
-    valid_from: "2023 (exact date unverified)"
-    evidence: "Aggregate demand-supply data from 2024-01-01 to 2026-12-12 has 10 buckets, to 10000"
+    valid_from: 2023-04-04
+    evidence: "IEX data: daily maximum never above 10000 after 2023-03-30; CERC order 04/SM/2023 (https://cercind.gov.in/2023/orders/04-SM-2023.pdf), effective date to be confirmed"
     verified: false
 floor:
   value: 0

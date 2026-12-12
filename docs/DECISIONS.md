@@ -11,3 +11,7 @@
 | 2026-12-11 | Start building in the cloud session; GitHub later | User |
 | 2026-12-11 | Clearing diagram JPEGs are not fetched because the image host refuses direct requests; bucketed curve data is used instead | Agent, under rule 8 |
 | 2026-12-11 | Vercel project, database and blob store are deferred until the GitHub repo exists; local Postgres 16 is used for development meanwhile | Agent |
+| 2026-12-12 | `available_at` for history is assumed, on the late side: 16:00 IST D-1 for DAM and GDAM, block start for RTM | Agent |
+| 2026-12-12 | A revised value takes the fetch time of the revising file as `available_at`; the old price is kept in `audit_log` | Agent, after review |
+| 2026-12-12 | A stored page is reused only if it was fetched two or more days after its last delivery date | Agent, after review |
+| 2026-12-12 | Clearing-curve bulk backfill is not started until the user decides on the IEX terms of use | Agent |
