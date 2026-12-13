@@ -66,4 +66,5 @@ Findings:
 - **Also in the report, not yet parsed:** region-wise installed capacity; daily national maximum demand, energy, hydro, wind and solar generation; 15-minute demand for the peak day; year-on-year comparisons; inter-regional exchange; all-time highs.
 - **`available_at` (assumed):** the first day of the second month after the report month (October's report from 1 December). The October report was in a `2026/11/` folder, so real publication is earlier.
 - **Dependency:** `pdftotext` from poppler.
-- **Coverage:** one month. History needs the earlier monthly PDFs.
+- **Coverage (2026-12-13):** ten months, from PDFs the user uploaded: November 2025, January to June 2026, August to October 2026 (40 to 42 states and entities each; state rows reconcile to each regional and the all-India total). Missing: December 2025 and July 2026.
+- **Fetch by address (added 2026-12-13):** `iexf grid-report https://webcdn.grid-india.in/files/grdw/<yyyy>/<mm>/<name>.pdf` fetches once and stores the bytes raw. Re-tested from the cloud server on 2026-12-13: connection reset, so this runs only from an Indian network (the user's Mac or the Mac mini). The user confirmed the October 2026 address downloads with `curl` from their Mac. File names carry a number that is not predictable (`_549`), so each month's address has to be read from the Grid-India reports page.

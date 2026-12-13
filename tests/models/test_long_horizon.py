@@ -9,6 +9,7 @@ from iexf.backtest import harness
 from iexf.features import DataView, build
 from iexf.forecast.issue import make_model
 from iexf.models import ensemble
+from iexf.models.common import FORWARD_CUTS, forward_blocks
 from iexf.models.long_horizon import LgbmLong, RidgeLong, harmonics, input_columns, ratios, thin
 from tests.models.test_seasonal_curve import T, make_view
 
@@ -95,8 +96,8 @@ def test_long_ensemble_members() -> None:
     assert make_model("ridge_long", "GDAM", "month_ahead").name == "ridge_long"
 
 
-def test_lgbm_band_comes_from_held_out_issues(view: DataView) -> None:
-    issues = harness.issue_times("month_ahead", date(2023, 9, 1), date(2024, 4, 30))
+def test_lgbm_band_comes_from_replayed_forecasts(view: DataView) -> None:
+    issues = harness.issue_times("month_ahead", date(2023, 2, 1), date(2024, 4, 30))
     frames = [build(view, issue, "month_ahead", "DAM") for issue in issues]
     train = harness.training_frame(frames, view, "DAM", T)
     # a market with noise the inputs cannot explain: the band must be about as wide as it
@@ -105,7 +106,28 @@ def test_lgbm_band_comes_from_held_out_issues(view: DataView) -> None:
     model = LgbmLong("DAM", "month_ahead")
     model.fit(noisy)
     assert model.fitted_on["issues"] == len(issues)
+    assert model.fitted_on["band_rows"] > 10_000
     pred = model.predict(noisy).with_columns(noisy["actual"])
     inside = ((pred["actual"] >= pred["q10"]) & (pred["actual"] <= pred["q90"])).mean()
-    assert 0.7 < inside < 0.9  # type: ignore[operator]
+    assert 0.7 < inside < 0.92  # type: ignore[operator]
     assert (pred["q10"] <= pred["q50"]).all() and (pred["q50"] <= pred["q90"]).all()
+
+
+def test_forward_blocks_never_fit_on_a_day_they_score(view: DataView) -> None:
+    issues = harness.issue_times("month_ahead", date(2023, 9, 1), date(2024, 4, 30))
+    frames = [build(view, issue, "month_ahead", "DAM") for issue in issues]
+    train = harness.training_frame(frames, view, "DAM", T)
+    blocks = forward_blocks(train)
+    assert 2 <= len(blocks) <= len(FORWARD_CUTS)
+    scored = 0
+    for fit, score in blocks:
+        first_scored_issue = train.filter(score)["issue_time"].min()
+        assert train.filter(fit)["issue_time"].max() < first_scored_issue  # type: ignore[operator]
+        assert train.filter(fit)["delivery_date"].max() < first_scored_issue.date()  # type: ignore[union-attr,operator]
+        assert train.filter(fit)["delivery_date"].max() < train.filter(score)["delivery_date"].min()  # type: ignore[operator]
+        assert not (fit & score).any()
+        scored += int(score.sum())
+    # every scored row is scored once
+    assert scored == sum(int(s.sum()) for _, s in blocks) <= train.height
+    assert not any((a[1] & b[1]).any() for a in blocks for b in blocks if a is not b)
+    assert forward_blocks(train.head(0)) == []

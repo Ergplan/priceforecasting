@@ -6,76 +6,76 @@ Out-of-sample backtest figures, Rs/MWh. `rmae` below 1 beats the baseline on the
 
 | model | n | mae | naive_mae | rmae | pinball_10 | pinball_50 | pinball_90 | coverage_10_90 | cap_hit_rate |
 |---|---|---|---|---|---|---|---|---|---|
-| long_ensemble | 1,903,008 | 1,463 | 1,527 | 0.958 | 304 | 732 | 560 | 0.560 | 0.314 |
-| lgbm_long | 1,903,008 | 1,492 | 1,527 | 0.977 | 416 | 746 | 622 | 0.460 | 0.341 |
-| seasonal_curve | 1,903,008 | 1,508 | 1,527 | 0.987 | 284 | 754 | 531 | 0.647 | 0.451 |
+| long_ensemble | 1,903,008 | 1,463 | 1,527 | 0.958 | 330 | 732 | 484 | 0.774 | 0.491 |
+| lgbm_long | 1,903,008 | 1,492 | 1,527 | 0.977 | 390 | 746 | 521 | 0.771 | 0.597 |
+| seasonal_curve | 1,903,008 | 1,508 | 1,527 | 0.987 | 320 | 754 | 496 | 0.732 | 0.531 |
 | seasonal_naive | 1,903,008 | 1,527 | 1,527 | 1.000 | 359 | 764 | 514 | 0.743 | 0.441 |
-| ridge_long | 1,903,008 | 1,963 | 1,527 | 1.285 | 674 | 981 | 691 | 0.519 | 0.354 |
+| ridge_long | 1,903,008 | 1,963 | 1,527 | 1.285 | 699 | 981 | 647 | 0.737 | 0.601 |
 
 ## By time of day
 
 | model | block_group | n | mae | rmae | coverage_10_90 |
 |---|---|---|---|---|---|
-| lgbm_long | evening_peak | 396,460 | 1,844 | 0.936 | 0.487 |
-| long_ensemble | evening_peak | 396,460 | 1,848 | 0.938 | 0.538 |
-| seasonal_curve | evening_peak | 396,460 | 1,931 | 0.980 | 0.720 |
+| lgbm_long | evening_peak | 396,460 | 1,844 | 0.936 | 0.829 |
+| long_ensemble | evening_peak | 396,460 | 1,848 | 0.938 | 0.779 |
+| seasonal_curve | evening_peak | 396,460 | 1,931 | 0.980 | 0.794 |
 | seasonal_naive | evening_peak | 396,460 | 1,971 | 1.000 | 0.734 |
-| ridge_long | evening_peak | 396,460 | 2,215 | 1.124 | 0.511 |
-| long_ensemble | morning | 237,876 | 1,615 | 0.974 | 0.578 |
-| seasonal_curve | morning | 237,876 | 1,655 | 0.998 | 0.652 |
+| ridge_long | evening_peak | 396,460 | 2,215 | 1.124 | 0.789 |
+| long_ensemble | morning | 237,876 | 1,615 | 0.974 | 0.772 |
+| seasonal_curve | morning | 237,876 | 1,655 | 0.998 | 0.721 |
 | seasonal_naive | morning | 237,876 | 1,658 | 1.000 | 0.765 |
-| lgbm_long | morning | 237,876 | 1,671 | 1.008 | 0.455 |
-| ridge_long | morning | 237,876 | 2,054 | 1.239 | 0.486 |
-| long_ensemble | night | 634,336 | 1,822 | 0.999 | 0.548 |
+| lgbm_long | morning | 237,876 | 1,671 | 1.008 | 0.771 |
+| ridge_long | morning | 237,876 | 2,054 | 1.239 | 0.738 |
+| long_ensemble | night | 634,336 | 1,822 | 0.999 | 0.722 |
 | seasonal_naive | night | 634,336 | 1,823 | 1.000 | 0.737 |
-| seasonal_curve | night | 634,336 | 1,840 | 1.009 | 0.639 |
-| lgbm_long | night | 634,336 | 1,885 | 1.034 | 0.437 |
-| ridge_long | night | 634,336 | 2,329 | 1.277 | 0.521 |
-| long_ensemble | solar | 634,336 | 808 | 0.892 | 0.579 |
-| lgbm_long | solar | 634,336 | 811 | 0.896 | 0.468 |
-| seasonal_curve | solar | 634,336 | 857 | 0.947 | 0.607 |
+| seasonal_curve | night | 634,336 | 1,840 | 1.009 | 0.698 |
+| lgbm_long | night | 634,336 | 1,885 | 1.034 | 0.700 |
+| ridge_long | night | 634,336 | 2,329 | 1.277 | 0.681 |
+| long_ensemble | solar | 634,336 | 808 | 0.892 | 0.825 |
+| lgbm_long | solar | 634,336 | 811 | 0.896 | 0.805 |
+| seasonal_curve | solar | 634,336 | 857 | 0.947 | 0.730 |
 | seasonal_naive | solar | 634,336 | 905 | 1.000 | 0.746 |
-| ridge_long | solar | 634,336 | 1,405 | 1.552 | 0.534 |
+| ridge_long | solar | 634,336 | 1,405 | 1.552 | 0.761 |
 
 ## By season
 
 | model | season | n | mae | rmae | coverage_10_90 |
 |---|---|---|---|---|---|
-| seasonal_curve | monsoon | 672,768 | 1,665 | 0.960 | 0.621 |
-| long_ensemble | monsoon | 672,768 | 1,676 | 0.967 | 0.501 |
+| seasonal_curve | monsoon | 672,768 | 1,665 | 0.960 | 0.709 |
+| long_ensemble | monsoon | 672,768 | 1,676 | 0.967 | 0.729 |
 | seasonal_naive | monsoon | 672,768 | 1,734 | 1.000 | 0.707 |
-| lgbm_long | monsoon | 672,768 | 1,752 | 1.011 | 0.408 |
-| ridge_long | monsoon | 672,768 | 2,093 | 1.207 | 0.483 |
-| seasonal_curve | post_monsoon | 371,424 | 1,613 | 0.887 | 0.624 |
-| long_ensemble | post_monsoon | 371,424 | 1,645 | 0.905 | 0.505 |
-| lgbm_long | post_monsoon | 371,424 | 1,738 | 0.956 | 0.370 |
+| lgbm_long | monsoon | 672,768 | 1,752 | 1.011 | 0.740 |
+| ridge_long | monsoon | 672,768 | 2,093 | 1.207 | 0.703 |
+| seasonal_curve | post_monsoon | 371,424 | 1,613 | 0.887 | 0.724 |
+| long_ensemble | post_monsoon | 371,424 | 1,645 | 0.905 | 0.733 |
+| lgbm_long | post_monsoon | 371,424 | 1,738 | 0.956 | 0.698 |
 | seasonal_naive | post_monsoon | 371,424 | 1,818 | 1.000 | 0.700 |
-| ridge_long | post_monsoon | 371,424 | 2,374 | 1.306 | 0.498 |
-| lgbm_long | summer | 445,536 | 1,405 | 0.992 | 0.467 |
+| ridge_long | post_monsoon | 371,424 | 2,374 | 1.306 | 0.693 |
+| lgbm_long | summer | 445,536 | 1,405 | 0.992 | 0.835 |
 | seasonal_naive | summer | 445,536 | 1,415 | 1.000 | 0.744 |
-| long_ensemble | summer | 445,536 | 1,461 | 1.032 | 0.551 |
-| ridge_long | summer | 445,536 | 1,573 | 1.112 | 0.542 |
-| seasonal_curve | summer | 445,536 | 1,601 | 1.131 | 0.598 |
-| lgbm_long | winter | 413,280 | 941 | 0.895 | 0.621 |
-| long_ensemble | winter | 413,280 | 957 | 0.910 | 0.716 |
+| long_ensemble | summer | 445,536 | 1,461 | 1.032 | 0.781 |
+| ridge_long | summer | 445,536 | 1,573 | 1.112 | 0.776 |
+| seasonal_curve | summer | 445,536 | 1,601 | 1.131 | 0.682 |
+| lgbm_long | winter | 413,280 | 941 | 0.895 | 0.818 |
+| long_ensemble | winter | 413,280 | 957 | 0.910 | 0.878 |
 | seasonal_naive | winter | 413,280 | 1,051 | 1.000 | 0.839 |
-| seasonal_curve | winter | 413,280 | 1,058 | 1.007 | 0.764 |
-| ridge_long | winter | 413,280 | 1,802 | 1.715 | 0.571 |
+| seasonal_curve | winter | 413,280 | 1,058 | 1.007 | 0.829 |
+| ridge_long | winter | 413,280 | 1,802 | 1.715 | 0.791 |
 
 ## By day type
 
 | model | day_type | n | mae | rmae | coverage_10_90 |
 |---|---|---|---|---|---|
-| long_ensemble | weekday | 1,357,824 | 1,478 | 0.961 | 0.555 |
-| lgbm_long | weekday | 1,357,824 | 1,500 | 0.976 | 0.461 |
-| seasonal_curve | weekday | 1,357,824 | 1,525 | 0.992 | 0.642 |
+| long_ensemble | weekday | 1,357,824 | 1,478 | 0.961 | 0.770 |
+| lgbm_long | weekday | 1,357,824 | 1,500 | 0.976 | 0.771 |
+| seasonal_curve | weekday | 1,357,824 | 1,525 | 0.992 | 0.726 |
 | seasonal_naive | weekday | 1,357,824 | 1,537 | 1.000 | 0.730 |
-| ridge_long | weekday | 1,357,824 | 1,958 | 1.274 | 0.521 |
-| long_ensemble | weekend | 545,184 | 1,427 | 0.950 | 0.572 |
-| seasonal_curve | weekend | 545,184 | 1,465 | 0.975 | 0.659 |
-| lgbm_long | weekend | 545,184 | 1,472 | 0.980 | 0.458 |
+| ridge_long | weekday | 1,357,824 | 1,958 | 1.274 | 0.738 |
+| long_ensemble | weekend | 545,184 | 1,427 | 0.950 | 0.784 |
+| seasonal_curve | weekend | 545,184 | 1,465 | 0.975 | 0.746 |
+| lgbm_long | weekend | 545,184 | 1,472 | 0.980 | 0.770 |
 | seasonal_naive | weekend | 545,184 | 1,503 | 1.000 | 0.775 |
-| ridge_long | weekend | 545,184 | 1,974 | 1.314 | 0.512 |
+| ridge_long | weekend | 545,184 | 1,974 | 1.314 | 0.736 |
 
 ## Regimes where a model loses to the baseline
 
@@ -163,4 +163,4 @@ Out-of-sample backtest figures, Rs/MWh. `rmae` below 1 beats the baseline on the
 | seasonal_curve | summer | weekday | morning | 39,420 | 1,609 | 1.180 |
 | seasonal_curve | summer | weekday | night | 105,120 | 2,274 | 1.168 |
 
-Runs: lgbm_long `538f9620e459`, long_ensemble `9cf3cb9f5b59`, ridge_long `7675096feab5`, seasonal_curve `98238f24bec2`, seasonal_naive `3bcf81e00a92`
+Runs: lgbm_long `5ac60706461c`, long_ensemble `9f96ca816e5f`, ridge_long `844f5e44d314`, seasonal_curve `9cb5f74bbe9c`, seasonal_naive `14c4acd469e1`

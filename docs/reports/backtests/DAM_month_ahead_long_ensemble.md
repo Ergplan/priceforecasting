@@ -1,6 +1,6 @@
 # Backtest: long_ensemble, DAM, month_ahead
 
-Run `0a89459a922a`. Issues 2024-03-16 to 2026-12-01 (66 issues, 66 refits). 190,080 block forecasts, of which 188,064 have a known outcome and are scored. Prices in Rs/MWh. All figures are out of sample.
+Run `2c549dabd438`. Issues 2024-03-16 to 2026-12-01 (66 issues, 66 refits). 190,080 block forecasts, of which 188,064 have a known outcome and are scored. Prices in Rs/MWh. All figures are out of sample.
 
 Scheduled issues with no forecast (not enough history): 0. Leakage audit: passed on 4 sampled issues.
 
@@ -10,23 +10,23 @@ Scheduled issues with no forecast (not enough history): 0. Leakage audit: passed
 
 | n | mae | naive_mae | rmae | rmse | smape | pinball_50 | coverage_10_90 | n_at_cap | cap_hit_rate |
 |---|---|---|---|---|---|---|---|---|---|
-| 188,064 | 1,232 | 1,480 | 0.832 | 1,843 | 0.282 | 616 | 0.693 | 34,240 | 0.593 |
+| 188,064 | 1,232 | 1,480 | 0.832 | 1,843 | 0.282 | 616 | 0.827 | 34,240 | 0.703 |
 
 ## By time of day
 
 | block_group | n | mae | naive_mae | rmae | rmse | smape | pinball_50 | coverage_10_90 | n_at_cap | cap_hit_rate |
 |---|---|---|---|---|---|---|---|---|---|---|
-| evening_peak | 39,180 | 1,591 | 1,965 | 0.810 | 2,132 | 0.249 | 795 | 0.700 | 15,576 | 0.728 |
-| morning | 23,508 | 1,331 | 1,613 | 0.825 | 1,913 | 0.286 | 665 | 0.695 | 3,214 | 0.436 |
-| night | 62,688 | 1,530 | 1,734 | 0.882 | 2,228 | 0.274 | 765 | 0.675 | 14,820 | 0.504 |
-| solar | 62,688 | 672 | 873 | 0.770 | 1,008 | 0.310 | 336 | 0.706 | 630 | 0.162 |
+| evening_peak | 39,180 | 1,591 | 1,965 | 0.810 | 2,132 | 0.249 | 795 | 0.831 | 15,576 | 0.826 |
+| morning | 23,508 | 1,331 | 1,613 | 0.825 | 1,913 | 0.286 | 665 | 0.845 | 3,214 | 0.533 |
+| night | 62,688 | 1,530 | 1,734 | 0.882 | 2,228 | 0.274 | 765 | 0.798 | 14,820 | 0.626 |
+| solar | 62,688 | 672 | 873 | 0.770 | 1,008 | 0.310 | 336 | 0.845 | 630 | 0.349 |
 
 ## By lead month
 
 | lead | n | mae | naive_mae | rmae | rmse | smape | pinball_50 | coverage_10_90 | n_at_cap | cap_hit_rate |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 0 | 181,920 | 1,225 | 1,477 | 0.830 | 1,835 | 0.280 | 613 | 0.695 | 33,182 | 0.597 |
-| 1 | 6,144 | 1,424 | 1,574 | 0.905 | 2,076 | 0.338 | 712 | 0.641 | 1,058 | 0.467 |
+| 0 | 181,920 | 1,225 | 1,477 | 0.830 | 1,835 | 0.280 | 613 | 0.827 | 33,182 | 0.707 |
+| 1 | 6,144 | 1,424 | 1,574 | 0.905 | 2,076 | 0.338 | 712 | 0.814 | 1,058 | 0.606 |
 
 ## Monthly level and daily shape, by lead month
 

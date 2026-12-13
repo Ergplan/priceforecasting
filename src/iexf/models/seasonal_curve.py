@@ -12,7 +12,9 @@ and day type, blended with the last 28 days' profile with a weight exp(-lead / t
 The three parameters, `tau`, `damp` and `tau_shape`, are chosen on past issues by a
 small grid search; everything else is a feature built from history
 available at the issue. P10 and P90 are the P50 times quantiles of actual / P50 on
-past issues, by lead month and time-of-day group.
+replayed past forecasts (`common.forward_blocks`: parameters chosen on what was public
+at a past date, scored on the issues after it), by lead month and time-of-day group,
+widened by what older issues' bands missed on newer issues (`common.error_bands`).
 """
 
 from __future__ import annotations
@@ -22,12 +24,12 @@ from dataclasses import dataclass, field
 import polars as pl
 
 from iexf.backtest.metrics import with_block_group
-from iexf.models.common import empty_prediction
+from iexf.models.common import empty_prediction, error_bands, forward_blocks
 
 TAUS = (10.0, 30.0, 90.0, 1e9)
 SHAPE_TAUS = (1e-9, 30.0, 90.0, 1e9)  # 1e-9: seasonal shape only; 1e9: recent shape only
 DAMPS = (0.0, 0.5, 1.0)
-MIN_SAMPLES = 2000
+MIN_SAMPLES = 2000  # replayed rows below which the band falls back to in-sample errors
 
 
 def curve(market: str, tau: float, damp: float, tau_shape: float) -> pl.Expr:
@@ -71,14 +73,10 @@ class SeasonalCurve:
     def _lead_month(self) -> pl.Expr:
         return (pl.col("lead_day") // 30).alias("lead_month")
 
-    def fit(self, train: pl.DataFrame) -> None:
-        self._ratio, self._global, self.fitted_on = None, (1.0, 1.0), {}
-        if train.is_empty():
-            return
-        train = train.filter(pl.col("actual").is_not_null())
-        train = with_recent_shape(train, self.market)
+    def _choose(self, rows: pl.DataFrame) -> tuple[float, float, float] | None:
+        """The parameters with the lowest absolute error on these rows."""
         best = None
-        sample = train.filter(pl.col("block") % 8 == 0)  # a twelfth of the rows is enough
+        sample = rows.filter(pl.col("block") % 8 == 0)  # a twelfth of the rows is enough
         for tau in TAUS:
             for damp in DAMPS:
                 for tau_shape in SHAPE_TAUS:
@@ -87,44 +85,48 @@ class SeasonalCurve:
                     ).item()
                     if err is not None and (best is None or err < best[0]):
                         best = (err, tau, damp, tau_shape)
+        return None if best is None else best[1:]
+
+    def fit(self, train: pl.DataFrame) -> None:
+        self._ratio, self._global, self.fitted_on = None, (1.0, 1.0), {}
+        if train.is_empty():
+            return
+        train = train.filter(pl.col("actual").is_not_null())
+        train = with_recent_shape(train, self.market)
+        best = self._choose(train)
         if best is None:
             return
-        _, self.tau, self.damp, self.tau_shape = best
+        self.tau, self.damp, self.tau_shape = best
+        train = with_block_group(train).with_columns(self._lead_month())
+        parts = []
+        for fit, score in forward_blocks(train):
+            then = self._choose(train.filter(fit))
+            if then is not None:
+                parts.append(
+                    train.filter(score).with_columns(curve(self.market, *then).alias("_p"))
+                )
+        if sum(p.height for p in parts) < MIN_SAMPLES:  # too little history to replay
+            parts = [train.with_columns(curve(self.market, *best).alias("_p"))]
         scored = (
-            with_block_group(train)
-            .with_columns(
-                curve(self.market, self.tau, self.damp, self.tau_shape).alias("_p"),
-                self._lead_month(),
-            )
+            pl.concat(parts)
             .filter(pl.col("_p").is_not_null() & (pl.col("_p") > 0))
             .with_columns((pl.col("actual") / pl.col("_p")).alias("_r"))
         )
         if scored.is_empty():
             return
         self.fitted_on = {
-            "rows": scored.height,
-            "issues": scored["issue_time"].n_unique(),
-            "target_months": scored.select(
+            "rows": train.height,
+            "issues": train["issue_time"].n_unique(),
+            "target_months": train.select(
                 pl.col("delivery_date").dt.truncate("1mo").n_unique()
             ).item(),
+            "band_rows": scored.height,
             "tau_days": self.tau,
             "damp": self.damp,
             "tau_shape_days": self.tau_shape,
         }
-        self._global = (
-            float(scored["_r"].quantile(0.1) or 1.0),
-            float(scored["_r"].quantile(0.9) or 1.0),
-        )
-        self._ratio = (
-            scored.group_by("lead_month", "block_group")
-            .agg(
-                pl.col("_r").quantile(0.1).alias("r10"),
-                pl.col("_r").quantile(0.9).alias("r90"),
-                pl.len().alias("_n"),
-            )
-            .filter(pl.col("_n") >= MIN_SAMPLES)
-            .drop("_n")
-        )
+        self._ratio, (lo, hi) = error_bands(scored)
+        self._global = (max(lo, 0.0), hi)
 
     def predict(self, features: pl.DataFrame) -> pl.DataFrame:
         if not self.fitted_on:
@@ -140,7 +142,9 @@ class SeasonalCurve:
         return df.select(
             "delivery_date",
             "block",
-            (pl.col("q50") * pl.col("r10").fill_null(self._global[0])).alias("q10"),
+            (pl.col("q50") * pl.col("r10").fill_null(self._global[0]).clip(lower_bound=0.0)).alias(
+                "q10"
+            ),
             "q50",
             (pl.col("q50") * pl.col("r90").fill_null(self._global[1])).alias("q90"),
         )

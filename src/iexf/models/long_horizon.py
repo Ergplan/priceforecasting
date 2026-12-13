@@ -5,13 +5,15 @@ change in the general price level between training and use does not carry over:
 
     actual / mean365  =  f(calendar, lead, seasonal index, shape, recent departure, ...)
 
-`LgbmLong` is gradient-boosted regression for the median, with P10 and P90 from its
-errors on training issues it was not fitted on.
+`LgbmLong` is gradient-boosted regression for the median.
 `RidgeLong` is a ridge regression on seasonal harmonics and the same ratios. It learns
 the departure from the seasonal norm (month index x shape), so that where it has
 little to go on it returns to the norm; its inputs are clipped to the range seen in
-training so that it does not extrapolate. Its P10 and P90 are the P50 plus quantiles
-of its training residuals by lead month and time-of-day group.
+training so that it does not extrapolate.
+
+P10 and P90 of both are the P50 plus quantiles of the model's errors on replayed past
+forecasts (`common.forward_blocks`), by lead month and time-of-day group, widened by
+what older issues' bands missed on newer issues (`common.error_bands`).
 
 Every input is a column of `features.build` for the long horizons, or a ratio of two
 of them. A training row exists only once its outcome was public at the fit, so the
@@ -29,13 +31,13 @@ import polars as pl
 from sklearn.linear_model import Ridge
 
 from iexf.backtest.metrics import with_block_group
-from iexf.models.common import empty_prediction, matrix
+from iexf.models.common import empty_prediction, error_bands, forward_blocks, matrix
 from iexf.models.seasonal_curve import with_recent_shape
 
 MIN_ROWS = 20_000
 MAX_ROWS = 150_000  # rows a fit uses; more are thinned evenly
 MIN_SAMPLES = 2000
-FOLDS = 3  # groups of training issues held out in turn to measure the error band
+MIN_FORWARD_ROWS = 3000  # rows a replayed fit needs
 RIDGE_ALPHA = 10.0
 FADES = (10.0, 30.0, 90.0)  # days over which today's departure from the norm fades
 CLIP = 3.0  # standard deviations beyond which a ridge input is held
@@ -129,20 +131,10 @@ def _booster(seed: int) -> lgb.LGBMRegressor:
 
 
 def residual_bands(scored: pl.DataFrame) -> tuple[pl.DataFrame, tuple[float, float]]:
-    """P10 and P90 of the residual `_r` by lead month and time-of-day group, and overall."""
-    scored = with_block_group(scored).with_columns((pl.col("lead_day") // 30).alias("lead_month"))
-    overall = (float(scored["_r"].quantile(0.1) or 0.0), float(scored["_r"].quantile(0.9) or 0.0))
-    bands = (
-        scored.group_by("lead_month", "block_group")
-        .agg(
-            pl.col("_r").quantile(0.1).alias("r10"),
-            pl.col("_r").quantile(0.9).alias("r90"),
-            pl.len().alias("_n"),
-        )
-        .filter(pl.col("_n") >= MIN_SAMPLES // 4)
-        .drop("_n")
+    """`common.error_bands` of the residual `_r`, by lead month and time-of-day group."""
+    return error_bands(
+        with_block_group(scored).with_columns((pl.col("lead_day") // 30).alias("lead_month"))
     )
-    return bands, overall
 
 
 def with_bands(
@@ -162,12 +154,10 @@ def with_bands(
 
 @dataclass
 class LgbmLong:
-    """P50 from boosted trees; P10 and P90 from its errors on issues it was not fitted on.
+    """P50 from boosted trees; P10 and P90 from its errors on replayed past forecasts.
 
-    The training issues are split into `FOLDS` groups; each group is forecast by a model
-    fitted on the others, and the quantiles of those errors, by lead month and time-of-day
-    group, are the band. (Quantile trees fitted directly gave bands that held 40% of
-    outcomes at year-ahead instead of 80%.)
+    (Quantile trees fitted directly gave bands that held 40% of outcomes at year-ahead
+    instead of 80%; errors on held-out issues interleaved with the fitted ones, 49%.)
     """
 
     market: str
@@ -188,22 +178,22 @@ class LgbmLong:
         data = thin(data)
         self._columns = input_columns(data)
         x, y = matrix(data, self._columns), data["_y"].to_numpy()
-        issues = data["issue_time"].unique().sort()
-        fold_of = pl.DataFrame({"issue_time": issues, "_fold": np.arange(issues.len()) % FOLDS})
-        fold = data.join(fold_of, on="issue_time", how="left", maintain_order="left")[
-            "_fold"
-        ].to_numpy()
         resid = np.full(data.height, np.nan)
-        if issues.len() >= FOLDS:
-            for k in range(FOLDS):
-                held = fold == k
-                part = _booster(self.seed).fit(x[~held], y[~held])
-                resid[held] = y[held] - np.asarray(part.predict(x[held]))
+        for fit, score in forward_blocks(data):
+            if fit.sum() >= MIN_FORWARD_ROWS:
+                part = _booster(self.seed).fit(x[fit], y[fit])
+                resid[score] = y[score] - np.asarray(part.predict(x[score]))
         self._model = _booster(self.seed).fit(x, y)
-        if np.isnan(resid).all():  # too few issues to hold any out
+        replayed = int((~np.isnan(resid)).sum())
+        if replayed < MIN_SAMPLES:  # too little history to replay: in-sample errors
             resid = y - np.asarray(self._model.predict(x))
-        self._bands, self._global = residual_bands(data.with_columns(pl.Series("_r", resid)))
-        self.fitted_on = {"rows": data.height, "issues": issues.len()}
+        scored = data.with_columns(pl.Series("_r", resid)).filter(pl.col("_r").is_not_nan())
+        self._bands, self._global = residual_bands(scored)
+        self.fitted_on = {
+            "rows": data.height,
+            "issues": data["issue_time"].n_unique(),
+            "band_rows": replayed,
+        }
 
     def predict(self, features: pl.DataFrame) -> pl.DataFrame:
         if self._model is None or self._bands is None:
@@ -256,27 +246,18 @@ class RidgeLong:
         std = filled.std(axis=0)
         self._std = np.where(std > 0, std, 1.0)
         y = (data["_y"] - data["x_norm"]).to_numpy()
-        self._model = Ridge(alpha=RIDGE_ALPHA)
         design = self._design(data)
+        resid = np.full(data.height, np.nan)
+        for fit, score in forward_blocks(data):
+            if fit.sum() >= MIN_FORWARD_ROWS:
+                part = Ridge(alpha=RIDGE_ALPHA).fit(design[fit], y[fit])
+                resid[score] = y[score] - part.predict(design[score])
+        self._model = Ridge(alpha=RIDGE_ALPHA)
         self._model.fit(design, y)
-        scored = with_block_group(data).with_columns(
-            pl.Series("_r", y - self._model.predict(design)),
-            (pl.col("lead_day") // 30).alias("lead_month"),
-        )
-        self._global = (
-            float(scored["_r"].quantile(0.1) or 0.0),
-            float(scored["_r"].quantile(0.9) or 0.0),
-        )
-        self._resid = (
-            scored.group_by("lead_month", "block_group")
-            .agg(
-                pl.col("_r").quantile(0.1).alias("r10"),
-                pl.col("_r").quantile(0.9).alias("r90"),
-                pl.len().alias("_n"),
-            )
-            .filter(pl.col("_n") >= MIN_SAMPLES // 4)
-            .drop("_n")
-        )
+        if int((~np.isnan(resid)).sum()) < MIN_SAMPLES:
+            resid = y - self._model.predict(design)
+        scored = data.with_columns(pl.Series("_r", resid)).filter(pl.col("_r").is_not_nan())
+        self._resid, self._global = residual_bands(scored)
         self.fitted_on = {"rows": data.height, "issues": data["issue_time"].n_unique()}
 
     def predict(self, features: pl.DataFrame) -> pl.DataFrame:

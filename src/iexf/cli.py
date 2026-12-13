@@ -348,8 +348,12 @@ def _grid_report(args: argparse.Namespace) -> int:
 
     with db.connect() as conn:
         db.migrate(conn)
-        for path in args.pdf:
-            print(path.name, "state rows written:", grid_monthly.ingest_report(conn, path))
+        for item in args.pdf:
+            if item.startswith("https://"):
+                n = grid_monthly.ingest_report_url(conn, item)
+            else:
+                n = grid_monthly.ingest_report(conn, Path(item))
+            print(item.rsplit("/", 1)[-1], "state rows written:", n)
     return 0
 
 
@@ -479,8 +483,12 @@ def main(argv: list[str] | None = None) -> int:
         "--only", action="append", choices=("price_actual", "clearing_curve", "weather")
     )
     reb.set_defaults(func=_rebuild)
-    grid = sub.add_parser("grid-report", help="load Grid-India monthly report PDFs given as files")
-    grid.add_argument("pdf", nargs="+", type=Path)
+    grid = sub.add_parser(
+        "grid-report",
+        help="load Grid-India monthly report PDFs: files, or https addresses "
+        "(the site answers only from Indian networks)",
+    )
+    grid.add_argument("pdf", nargs="+")
     grid.set_defaults(func=_grid_report)
     for name, func, text in (
         ("train", _train, "fit and register model versions (baseline and champion)"),

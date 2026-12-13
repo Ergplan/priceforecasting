@@ -1,6 +1,6 @@
 # Backtest: seasonal_naive, GDAM, year_ahead
 
-Run `3bcf81e00a92`. Issues 2024-03-16 to 2026-12-01 (66 issues, 66 refits). 2,312,640 block forecasts, of which 1,903,008 have a known outcome and are scored. Prices in Rs/MWh. All figures are out of sample.
+Run `14c4acd469e1`. Issues 2024-03-16 to 2026-12-01 (66 issues, 66 refits). 2,312,640 block forecasts, of which 1,903,008 have a known outcome and are scored. Prices in Rs/MWh. All figures are out of sample.
 
 Scheduled issues with no forecast (not enough history): 0. Leakage audit: passed on 5 sampled issues.
 

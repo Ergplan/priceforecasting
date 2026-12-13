@@ -1,7 +1,8 @@
 """Grid-India monthly operational report (PDF supplied as a file): state-wise supply position.
 
 The Grid-India sites refuse connections from the cloud server, so reports are
-handed over as files. The PDF bytes go to the raw store first; text is extracted
+handed over as files, or fetched by address from a machine on an Indian network
+(`ingest_report_url`). The PDF bytes go to the raw store first; text is extracted
 with `pdftotext -layout` (poppler) and the table "Actual power supply position"
 is parsed from it.
 """
@@ -17,7 +18,7 @@ from pathlib import Path
 
 import psycopg
 
-from iexf.ingest.iex import IST
+from iexf.ingest.iex import IST, Fetcher
 from iexf.ingest.payload import ParseError
 from iexf.store import load, raw
 
@@ -77,6 +78,7 @@ def parse_supply_position(text: str) -> list[StateMonth]:
     region_index = 0
     pending: list[tuple[str, list[Decimal]]] = []
     national: list[Decimal] | None = None
+    name_line = -1  # the last line used as the name of a row above it
     for i, line in enumerate(lines):
         match = _ROW.match(line)
         if not match:
@@ -84,9 +86,14 @@ def parse_supply_position(text: str) -> list[StateMonth]:
         nums = [Decimal(x) for x in match.group("nums").split()]
         name = _latin_name(match.group("name"))
         if not name:  # the English name is on the following line
-            nxt = next((ln for ln in lines[i + 1 : i + 3] if ln.strip()), "")
-            if not _ROW.match(nxt):
-                name = _latin_name(nxt)
+            j = next((k for k in range(i + 1, min(i + 3, len(lines))) if lines[k].strip()), -1)
+            if j >= 0 and not _ROW.match(lines[j]):
+                name = _latin_name(lines[j])
+                name_line = j if name else name_line
+        if not name:  # or on the line before, when the one after holds only the Hindi name
+            j = next((k for k in range(i - 1, max(i - 3, -1), -1) if lines[k].strip()), -1)
+            if j > name_line and not _ROW.match(lines[j]):
+                name = _latin_name(lines[j])
         if not name:
             raise ParseError(f"row without a name: {line.strip()[:60]}")
         if name == "ALL INDIA":
@@ -127,5 +134,19 @@ def ingest_report(conn: psycopg.Connection, pdf_path: Path) -> int:
         stored = raw.save(
             conn, "grid-india", f"file:{pdf_path.name}", body, f"monthly/{pdf_path.name}"
         )
+    rows = parse_supply_position(pdf_to_text(raw.read(stored)))
+    return load.load_state_month(conn, rows, assumed_available_at(rows[0].month), stored.id)
+
+
+def ingest_report_url(conn: psycopg.Connection, url: str, fetcher: Fetcher | None = None) -> int:
+    """Fetch a report PDF by its address (once: a stored copy is reused) and load it."""
+    stored = raw.find(conn, url)
+    if stored is None:
+        body = (fetcher or Fetcher()).get(url)
+        if not body.startswith(b"%PDF"):
+            raise ParseError(f"{url} did not return a PDF")
+        name = url.rsplit("/", 1)[-1]
+        with conn.transaction():
+            stored = raw.save(conn, "grid-india", url, body, f"monthly/{name}")
     rows = parse_supply_position(pdf_to_text(raw.read(stored)))
     return load.load_state_month(conn, rows, assumed_available_at(rows[0].month), stored.id)
