@@ -67,3 +67,29 @@ def test_losing_regime_is_named(monkeypatch) -> None:
     overall = text.split("## Overall")[1].split("## By")[0]
     assert overall.index("| good |") < overall.index("| bad |")
     assert "0.500" in overall  # good: MAE 100 against the naive's 200
+
+
+def test_write_reads_the_newest_run_of_each_model(conn, tmp_path) -> None:
+    data = tmp_path / "data"
+    data.mkdir()
+    runs = [("old", "lgbm", _frame(900.0)), ("new", "lgbm", _frame(100.0))]
+    runs.append(("base", "seasonal_naive", _frame(100.0)))
+    for n, (run_id, model, frame) in enumerate(runs):
+        frame.write_parquet(data / f"{run_id}.parquet")
+        conn.execute(
+            "INSERT INTO backtest_run VALUES (%s, now() + %s * interval '1 second', %s, 'DAM', "
+            "'day_ahead', %s, %s, 1, 'abc', %s)",
+            (
+                run_id,
+                n,
+                model,
+                datetime(2024, 1, 1, tzinfo=UTC),
+                datetime(2024, 1, 1, tzinfo=UTC),
+                f"{run_id}.parquet",
+            ),
+        )
+    path = compare.write(conn, "DAM", "day_ahead", data, tmp_path / "out")
+    assert path is not None and path.name == "DAM_day_ahead_comparison.md"
+    text = path.read_text()
+    assert "lgbm `new`" in text and "`old`" not in text and "seasonal_naive `base`" in text
+    assert compare.write(conn, "GDAM", "day_ahead", data, tmp_path / "out") is None

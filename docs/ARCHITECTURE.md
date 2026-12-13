@@ -63,7 +63,7 @@ State after Stage 7 (built in one session; see the stage reports for what was ve
 ## What changed in Stage 3
 
 - New packages `backtest/` (harness, metrics, report) and `models/` (`baseline.SeasonalNaive`).
-- Tables `backtest_run`, `backtest_metric` (migration 004). Backtest forecasts are not written to the `forecast` table; that table is for issued forecasts (Stage 4).
+- Tables `backtest_run`, `backtest_metric` (migration 004; `backtest_run.skipped`, the scheduled issues with no forecast, from migration 008). Backtest forecasts are not written to the `forecast` table; that table is for issued forecasts (Stage 4).
 - The seasonal-naive reference: day-ahead and week-ahead use the price of the same block on the most recent available same weekday; month-ahead and year-ahead use the same month last year scaled by the trailing year-on-year ratio, falling back to the 28-day day-type mean. P10 and P90 come from the baseline's own past errors by lead bucket and time-of-day group.
 - `config/block_groups.yaml` (night, morning, solar, evening peak) and issue schedule fields in `config/horizons.yaml`.
 - Features `{market}_naive_same_weekday` and `{market}_yoy_ratio` added to `features.build`.

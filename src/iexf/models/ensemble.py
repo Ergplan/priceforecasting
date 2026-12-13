@@ -71,6 +71,8 @@ class Ensemble:
             m.fit(train)
 
     def predict(self, features: pl.DataFrame) -> pl.DataFrame:
+        """Average of the members on the blocks every member forecast; other blocks are
+        null, as in `combine`, so production matches what was backtested."""
         preds = [m.predict(features) for m in self.members]
         usable = [p.filter(pl.col("q50").is_not_null()) for p in preds]
         return features.select("delivery_date", "block").join(

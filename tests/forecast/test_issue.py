@@ -7,9 +7,8 @@ import pytest
 from iexf.features import DataView
 from iexf.forecast import issue as fc
 from iexf.ingest.iex import IST
-from iexf.registry import registry
 from tests.features.test_build import CAPS, POINTS, T, _curves, _prices, _weather, aggregate_weather
-from tests.registry.test_registry import add_run
+from tests.registry.test_registry import add_run, crown
 
 
 @pytest.fixture(autouse=True)
@@ -37,7 +36,7 @@ def _rows(conn) -> pl.DataFrame:
 def test_issue_from_the_champion_is_bounded_ordered_and_append_only(conn, view, tmp_path) -> None:
     add_run(conn, "b", "seasonal_naive", 1.0)
     add_run(conn, "g", "lgbm", 0.6)
-    registry.promote(conn, "DAM", "day_ahead", "lgbm")
+    crown(conn, "DAM", "day_ahead", "lgbm", T - timedelta(days=1))
     for family in ("seasonal_naive", "lgbm"):
         fc.train(conn, view, "DAM", "day_ahead", family, T, train_days=60)
     out = fc.issue(conn, view, "DAM", "day_ahead", T, tmp_path / "snap")
@@ -87,7 +86,7 @@ def test_without_a_champion_the_baseline_is_issued_and_flagged(conn, view, tmp_p
 def test_untrained_champion_falls_back_to_the_baseline(conn, view, tmp_path) -> None:
     add_run(conn, "b", "seasonal_naive", 1.0)
     add_run(conn, "g", "lgbm", 0.6)
-    registry.promote(conn, "DAM", "day_ahead", "lgbm")
+    crown(conn, "DAM", "day_ahead", "lgbm", T - timedelta(days=1))
     fc.train(conn, view, "DAM", "day_ahead", "seasonal_naive", T, train_days=30)
     out = fc.issue(conn, view, "DAM", "day_ahead", T)
     assert out["degraded"] and out["blocks"] == 96
@@ -96,6 +95,17 @@ def test_untrained_champion_falls_back_to_the_baseline(conn, view, tmp_path) -> 
     # with nothing trained at all, nothing is issued and nothing is invented
     empty = fc.issue(conn, view, "GDAM", "day_ahead", T)
     assert empty["rows"] == 0 and empty["missing"] == 96
+
+
+def test_a_champion_promoted_after_the_issue_time_is_not_used(conn, view) -> None:
+    add_run(conn, "b", "seasonal_naive", 1.0)
+    add_run(conn, "g", "lgbm", 0.6)
+    crown(conn, "DAM", "day_ahead", "lgbm", T + timedelta(hours=1))
+    for family in ("seasonal_naive", "lgbm"):
+        fc.train(conn, view, "DAM", "day_ahead", family, T, train_days=60)
+    out = fc.issue(conn, view, "DAM", "day_ahead", T)
+    assert out["family"] == "seasonal_naive" and out["degraded"]
+    assert "no champion promoted; baseline issued" in out["reasons"]
 
 
 def test_a_model_trained_after_the_issue_time_is_not_used(conn, view, tmp_path) -> None:
@@ -111,7 +121,7 @@ def test_missing_weather_forecast_marks_the_issue_degraded(
     monkeypatch.setattr(fc, "WEATHER_MIN_SHARE", 0.5)
     add_run(conn, "b", "seasonal_naive", 1.0)
     add_run(conn, "g", "lgbm", 0.6)
-    registry.promote(conn, "DAM", "day_ahead", "lgbm")
+    crown(conn, "DAM", "day_ahead", "lgbm", T - timedelta(days=1))
     for family in ("seasonal_naive", "lgbm"):
         fc.train(conn, view, "DAM", "day_ahead", family, T, train_days=60)
     out = fc.issue(conn, view, "DAM", "day_ahead", T)
@@ -160,7 +170,7 @@ def test_long_horizon_issue_has_scenarios_and_is_reproducible(conn, tmp_path) ->
         fc.train(conn, view, "DAM", "month_ahead", family, issue_time, train_days=200)
     add_run(conn, "b", "seasonal_naive", 1.0, horizon="month_ahead")
     add_run(conn, "c", "seasonal_curve", 0.9, horizon="month_ahead")
-    registry.promote(conn, "DAM", "month_ahead", "seasonal_curve")
+    crown(conn, "DAM", "month_ahead", "seasonal_curve", issue_time - timedelta(days=1))
     out = fc.issue(conn, view, "DAM", "month_ahead", issue_time)
     assert out["family"] == "seasonal_curve" and out["blocks"] == 30 * 96
     assert out["scenarios"] == ["base"]  # the fixture's curves are not in this market's season

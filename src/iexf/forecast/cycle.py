@@ -58,7 +58,7 @@ def ensure_models(
 ) -> list[str]:
     """Train the baseline and the champion family if their newest version is too old."""
     max_age = timedelta(days=status.spec()["max_model_age_days"])
-    champ = registry.champion(conn, market, horizon)
+    champ = registry.champion(conn, market, horizon, as_of=when)
     trained = []
     families: list[str] = [registry.BASELINE]
     if champ and champ["family"] != registry.BASELINE:

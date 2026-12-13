@@ -225,7 +225,7 @@ def issue(
         1 - WEATHER_MIN_SHARE
     ):
         reasons.append("weather forecast missing for most target blocks")
-    champ = registry.champion(conn, market, horizon)
+    champ = registry.champion(conn, market, horizon, as_of=issue_time)
     family = champ["family"] if champ else registry.BASELINE
     if champ is None:
         reasons.append("no champion promoted; baseline issued")

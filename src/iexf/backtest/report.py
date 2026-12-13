@@ -143,7 +143,9 @@ def write(
             conn.execute("DELETE FROM backtest_metric WHERE run_id = %s", (run_id,))
             conn.execute("DELETE FROM backtest_run WHERE run_id = %s", (run_id,))
             conn.execute(
-                "INSERT INTO backtest_run VALUES (%s, now(), %s, %s, %s, %s, %s, %s, %s, %s)",
+                "INSERT INTO backtest_run (run_id, created_at, model, market, horizon, "
+                " first_issue, last_issue, issues, code_commit, forecast_path, skipped) "
+                "VALUES (%s, now(), %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (
                     run_id,
                     result.model,
@@ -154,6 +156,7 @@ def write(
                     issues,
                     _commit(),
                     str(fpath.name),
+                    result.skipped,
                 ),
             )
             long = scored.unpivot(index=["lead", "block_group", "n"], variable_name="metric")

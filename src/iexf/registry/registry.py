@@ -31,13 +31,14 @@ class Run:
     issues: int
     rmae: float
     mae: float
+    skipped: int | None = None  # scheduled issues with no forecast; None before it was kept
 
 
 def latest_run(conn: psycopg.Connection, market: str, horizon: str, model: str) -> Run | None:
     row = conn.execute(
         "SELECT r.run_id, r.model, r.first_issue, r.last_issue, r.issues, "
         " max(m.value) FILTER (WHERE m.metric = 'rmae'), "
-        " max(m.value) FILTER (WHERE m.metric = 'mae') "
+        " max(m.value) FILTER (WHERE m.metric = 'mae'), r.skipped "
         "FROM backtest_run r JOIN backtest_metric m USING (run_id) "
         "WHERE r.market = %s AND r.horizon = %s AND r.model = %s "
         " AND m.lead = 'all' AND m.block_group = 'all' "
@@ -47,12 +48,20 @@ def latest_run(conn: psycopg.Connection, market: str, horizon: str, model: str) 
     return Run(*row) if row else None
 
 
-def champion(conn: psycopg.Connection, market: str, horizon: str, area: str = "MKT") -> dict | None:
+def champion(
+    conn: psycopg.Connection,
+    market: str,
+    horizon: str,
+    area: str = "MKT",
+    as_of: datetime | None = None,
+) -> dict | None:
+    """The champion now, or the one in force at `as_of` (promoted at or before it)."""
     row = conn.execute(
         "SELECT family, backtest_run_id, value, baseline_value, reason, promoted_at "
         "FROM champion WHERE market = %s AND horizon = %s AND area = %s "
+        " AND (%s::timestamptz IS NULL OR promoted_at <= %s::timestamptz) "
         "ORDER BY id DESC LIMIT 1",
-        (market, horizon, area),
+        (market, horizon, area, as_of, as_of),
     ).fetchone()
     if row is None:
         return None
@@ -72,6 +81,17 @@ def promote(conn: psycopg.Connection, market: str, horizon: str, family: str) ->
         raise PromotionRefused(
             f"{family} and the baseline were not backtested over the same issues"
         )
+    for run in (base, cand):
+        if run.skipped:
+            raise PromotionRefused(
+                f"the {run.model} backtest has {run.skipped} scheduled issues with no forecast; "
+                "fix the data gap and backtest again"
+            )
+    if cand.issues != base.issues:
+        raise PromotionRefused(
+            f"{family} forecast {cand.issues} of the baseline's {base.issues} issues: "
+            "not the same issues"
+        )
     current = champion(conn, market, horizon)
     if family != BASELINE:
         if not cand.rmae < 1.0:
@@ -82,10 +102,11 @@ def promote(conn: psycopg.Connection, market: str, horizon: str, family: str) ->
             # Judge against the champion's newest backtest over the same issues when there
             # is one; its score at promotion time is from an older window.
             fresh = latest_run(conn, market, horizon, current["family"])
-            same = fresh is not None and (fresh.first_issue, fresh.last_issue) == (
-                cand.first_issue,
-                cand.last_issue,
-            )
+            same = fresh is not None and (
+                fresh.first_issue,
+                fresh.last_issue,
+                fresh.issues,
+            ) == (cand.first_issue, cand.last_issue, cand.issues)
             bar = fresh.rmae if fresh is not None and same else current["value"]
             if not cand.rmae < bar:
                 raise PromotionRefused(
