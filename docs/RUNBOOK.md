@@ -120,5 +120,25 @@ nothing else). It never computes a forecast.
   line on the health page). The build session cannot reach port 5432, so the copy went over
   Neon's SQL-over-HTTPS endpoint, not `pg_restore`. Triggers and indexes were created from
   `pg_dump --section=post-data`.
-- Until the scheduled jobs run against Neon (GitHub Actions with `DATABASE_URL` as a secret),
-  the site shows the state of that copy and goes stale.
+- Until a runner publishes to Neon, the site shows the state of that copy and goes stale
+  (refreshed by hand on 2026-12-12 and 2026-12-13).
+
+## 9. Job database, site database and raw store
+
+The jobs need the full history (3.2 GB, weather 2.2 GB); the site needs a fraction of it
+(0.3 GB). So the jobs run on their own database (`DATABASE_URL`) and copy what the pages
+read to the site's database after each daily and cycle run:
+
+- `PUBLISH_DATABASE_URL`: the Neon owner connection string (not the read-only role).
+  `iexf publish` applies migrations there, then inserts only rows the site lacks, one
+  table per transaction. Safe to re-run; a failure leaves earlier tables published.
+- `BLOB_READ_WRITE_TOKEN`: the private Vercel Blob store. Raw downloads are uploaded before
+  they are recorded; a runner without a local copy reads from the store. Run
+  `iexf raw-push` once after setting it, to copy the raw files already on disk.
+  `iexf backup` also copies each weekly dump to `backups/` in the store.
+- On GitHub Actions both are repository secrets (they are already referenced by
+  `daily-forecast.yml`, `cycle.yml`, `ingest.yml`, `backup.yml`); on the Mac mini they go in
+  the job user's `.env` (section 7). The workflows run on schedule only from the default
+  branch.
+- If `DATABASE_URL` itself points at the site's database, leave `PUBLISH_DATABASE_URL`
+  unset; `iexf publish` then does nothing.

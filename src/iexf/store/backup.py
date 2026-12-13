@@ -46,3 +46,22 @@ def restore(dump_path: Path, database_url: str) -> None:
         ["--no-owner", "--exit-on-error", f"--dbname={target}", str(dump_path)],
         database_url,
     )
+
+
+def to_blob(path: Path) -> str | None:
+    """Copy a dump to the private blob store under `backups/`; None with no store set."""
+    from iexf.store import raw
+
+    store = raw._blob()
+    if store is None:
+        return None
+    key = f"backups/{path.name}"
+    with path.open("rb") as body:
+        store.put_blob(
+            key,
+            body,
+            access="private",
+            content_length=path.stat().st_size,
+            content_type="application/octet-stream",
+        )
+    return key

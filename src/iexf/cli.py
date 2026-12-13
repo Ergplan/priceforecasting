@@ -255,6 +255,8 @@ def _backup(args: argparse.Namespace) -> int:
 
     path = backup.dump(os.environ["DATABASE_URL"], args.out)
     print(f"backup written: {path} ({path.stat().st_size:,} bytes)")
+    key = backup.to_blob(path)
+    print(f"copied to the blob store as {key}" if key else "no blob store set: local copy only")
     return 0
 
 
@@ -339,6 +341,29 @@ def _rebuild(args: argparse.Namespace) -> int:
         if "weather" in tables:
             n = weather.rebuild_weather(conn, ROOT / "config/weather_points.yaml")
             print("weather rows:", n)
+    return 0
+
+
+def _publish(_: argparse.Namespace) -> int:
+    from iexf.store import db, publish
+
+    target = os.environ.get("PUBLISH_DATABASE_URL")
+    if not target:
+        print("PUBLISH_DATABASE_URL is not set: nothing published")
+        return 0
+    with db.connect() as src, db.connect(target) as dst:
+        out = publish.publish(src, dst)
+    print("published:", ", ".join(f"{t} {n:,}" for t, n in out.items() if n) or "nothing new")
+    return 0
+
+
+def _raw_push(_: argparse.Namespace) -> int:
+    from iexf.store import db, raw
+
+    with db.connect() as conn:
+        db.migrate(conn)
+        done, missing = raw.push_all(conn)
+    print(f"raw files in the blob store: {done}; recorded but not on this machine: {missing}")
     return 0
 
 
@@ -483,6 +508,12 @@ def main(argv: list[str] | None = None) -> int:
         "--only", action="append", choices=("price_actual", "clearing_curve", "weather")
     )
     reb.set_defaults(func=_rebuild)
+    sub.add_parser(
+        "publish", help="copy what the web app reads to PUBLISH_DATABASE_URL (new rows only)"
+    ).set_defaults(func=_publish)
+    sub.add_parser(
+        "raw-push", help="copy recorded raw files on this machine to the Blob store"
+    ).set_defaults(func=_raw_push)
     grid = sub.add_parser(
         "grid-report",
         help="load Grid-India monthly report PDFs: files, or https addresses "

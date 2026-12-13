@@ -23,6 +23,7 @@ def fixture_html():
 @pytest.fixture
 def conn(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[psycopg.Connection]:
     monkeypatch.setenv("IEXF_RAW_DIR", str(tmp_path / "raw"))
+    monkeypatch.delenv("BLOB_READ_WRITE_TOKEN", raising=False)  # never the real store
     with psycopg.connect(TEST_DB, autocommit=True) as c:
         c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
         db.migrate(c)

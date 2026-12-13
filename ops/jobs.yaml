@@ -22,10 +22,14 @@ jobs:
     command: iexf cycle
     schedule_ist: ["09:10 on the 1st and 16th"]
     purpose: Backtest, promote, retrain, issue all four horizons, write the cycle report
+  publish:
+    command: iexf publish
+    schedule_ist: ["after daily-forecast", "after cycle"]
+    purpose: Copy what the web app reads to the web database (PUBLISH_DATABASE_URL); a no-op when the jobs write to the web database directly
   backup:
     command: iexf backup
     schedule_ist: ["Sunday 02:00"]
-    purpose: pg_dump of the database to the backup directory (blob store once configured)
+    purpose: pg_dump of the database to the backup directory, copied to the blob store when BLOB_READ_WRITE_TOKEN is set
   status:
     command: iexf status
     schedule_ist: ["12:30", "20:00"]

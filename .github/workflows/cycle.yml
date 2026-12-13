@@ -14,6 +14,8 @@ jobs:
     timeout-minutes: 330
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+      PUBLISH_DATABASE_URL: ${{ secrets.PUBLISH_DATABASE_URL }}
       SMTP_URL: ${{ secrets.SMTP_URL }}
       ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
       IEXF_USER_AGENT: ${{ vars.IEXF_USER_AGENT }}
@@ -22,6 +24,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --no-dev
       - run: uv run iexf cycle
+      - run: uv run iexf publish
       - name: Commit the cycle and backtest reports
         run: |
           git config user.name "iexf cycle"

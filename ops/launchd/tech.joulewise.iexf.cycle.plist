@@ -7,7 +7,7 @@
   <array>
     <string>/bin/zsh</string>
     <string>-lc</string>
-    <string>cd "__IEXF_HOME__" &amp;&amp; set -a &amp;&amp; source .env &amp;&amp; set +a &amp;&amp; uv run iexf cycle</string>
+    <string>cd "__IEXF_HOME__" &amp;&amp; set -a &amp;&amp; source .env &amp;&amp; set +a &amp;&amp; uv run iexf cycle &amp;&amp; uv run iexf publish</string>
   </array>
   <key>StartCalendarInterval</key>
   <array>

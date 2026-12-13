@@ -73,7 +73,7 @@ export default async function Long({ searchParams }: { searchParams: Search }) {
               </tbody>
             </table>
           </div>
-          <p className="note">Months without a row have no scenario: the stored clearing curves cover winter days only, so no effect can be derived for other seasons yet.</p>
+          <p className="note">Months without a row have no scenario: no stored clearing curves of that season were public when the issue was made, so no effect was derived. Scenarios are shown at P50.</p>
         </section>
       )}
       {hours.length > 0 && (

@@ -7,7 +7,7 @@
   <array>
     <string>/bin/zsh</string>
     <string>-lc</string>
-    <string>cd "__IEXF_HOME__" &amp;&amp; set -a &amp;&amp; source .env &amp;&amp; set +a &amp;&amp; uv run iexf daily</string>
+    <string>cd "__IEXF_HOME__" &amp;&amp; set -a &amp;&amp; source .env &amp;&amp; set +a &amp;&amp; uv run iexf daily &amp;&amp; uv run iexf publish</string>
   </array>
   <!-- The Mac mini's clock must be set to Asia/Kolkata: launchd uses local time. -->
   <key>StartCalendarInterval</key>

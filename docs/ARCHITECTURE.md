@@ -14,7 +14,8 @@ State after Stage 7 (built in one session; see the stage reports for what was ve
 | `iexf.features.view` | `DataView.load`: in-memory copy of prices, weather aggregates, curves and caps, each row with `available_at` |
 | `iexf.features.build` | `build(view, issue_time, horizon, market)`: the only feature path; `snapshot_id`, `save_snapshot` |
 | `iexf.store.db` | Connection (autocommit) and migrations |
-| `iexf.store.raw` | Immutable raw files on disk plus the `raw_file` table |
+| `iexf.store.raw` | Immutable raw files plus the `raw_file` table: local directory, and the private Vercel Blob store (`raw/<path>`) when `BLOB_READ_WRITE_TOKEN` is set; SHA-256 checked on every read; `push_all` (`iexf raw-push`) |
+| `iexf.store.publish` | `publish(src, dst)` (`iexf publish`): copies what the web app reads from the job database to `PUBLISH_DATABASE_URL`, new rows only, one transaction per table; non-base scenarios at P50 only; weather only the newest same-day rows |
 | `iexf.store.load` | The only writer of `price_actual` and `clearing_curve`: `load_prices`, `load_curves`, `clear_parsed`, `seed_market_rule` |
 | `iexf.monitor.quality` | `check_prices` (completeness, bounds, congestion count), `check_curves` (crossing step against MCP) |
 | `iexf.monitor.watch` | Continuous checks |

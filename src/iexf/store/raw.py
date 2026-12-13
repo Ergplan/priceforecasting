@@ -1,7 +1,11 @@
 """Immutable raw store: bytes are saved and hashed before any parsing (invariant 3).
 
-The backend is a local directory for now. The key layout is the future blob key,
-so moving to a blob store changes only `_write` and `read`.
+Bytes always go to a local directory (`IEXF_RAW_DIR`, default `data/raw/`). When
+`BLOB_READ_WRITE_TOKEN` is set they also go to the private Vercel Blob store under
+`raw/<path>`, before the `raw_file` row is written, so a recorded file is durable even
+on a job runner whose disk is thrown away. A read takes the local copy if there is
+one, else fetches it from the store and keeps it locally. Every read is checked
+against the stored SHA-256. Nothing in the store is ever overwritten.
 """
 
 from __future__ import annotations
@@ -13,6 +17,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import psycopg
+
+BLOB_PREFIX = "raw/"
 
 
 @dataclass(frozen=True)
@@ -30,8 +36,48 @@ def raw_root() -> Path:
     return Path(os.environ.get("IEXF_RAW_DIR", default)).resolve()
 
 
+def _blob():  # noqa: ANN202 - the SDK's sync module, or a stand-in in tests
+    """The blob API when a store token is configured, else None."""
+    if not os.environ.get("BLOB_READ_WRITE_TOKEN"):
+        return None
+    from vercel.blob import sync
+
+    return sync
+
+
+class IntegrityError(RuntimeError):
+    """Stored bytes do not match the hash recorded for them."""
+
+
+def _to_blob(path: str, body: bytes) -> None:
+    store = _blob()
+    if store is None:
+        return
+    key = BLOB_PREFIX + path
+    try:
+        head = store.head_blob(key)
+    except store.BlobNotFoundError:
+        store.put_blob(key, body, access="private", content_type="application/octet-stream")
+        return
+    if head.size != len(body):  # the key carries the hash, so this is corruption
+        raise IntegrityError(f"blob {key} exists with {head.size} bytes, not {len(body)}")
+
+
 def read(raw: RawFile) -> bytes:
-    return (raw_root() / raw.path).read_bytes()
+    local = raw_root() / raw.path
+    if local.exists():
+        body = local.read_bytes()
+    else:
+        store = _blob()
+        if store is None:
+            raise FileNotFoundError(f"{raw.path} is not on this machine and no blob store is set")
+        body = bytes(store.get_blob(BLOB_PREFIX + raw.path, access="private").body)
+        local.parent.mkdir(parents=True, exist_ok=True)
+        if hashlib.sha256(body).hexdigest() == raw.sha256:
+            local.write_bytes(body)
+    if hashlib.sha256(body).hexdigest() != raw.sha256:
+        raise IntegrityError(f"{raw.path} does not match its recorded SHA-256")
+    return body
 
 
 def save(
@@ -53,6 +99,7 @@ def save(
     target.parent.mkdir(parents=True, exist_ok=True)
     if not target.exists():
         target.write_bytes(body)
+    _to_blob(path, body)
     row = conn.execute(
         "INSERT INTO raw_file (source, url, fetched_at, sha256, path) "
         "VALUES (%s, %s, %s, %s, %s) RETURNING id",
@@ -80,3 +127,24 @@ def all_files(conn: psycopg.Connection, source: str) -> list[RawFile]:
         (source,),
     ).fetchall()
     return [RawFile(*r) for r in rows]
+
+
+def push_all(conn: psycopg.Connection) -> tuple[int, int]:
+    """Copy every recorded raw file that is on this machine to the blob store.
+
+    Returns (files checked, files missing locally). Files already in the store are
+    checked by size and left as they are.
+    """
+    if _blob() is None:
+        raise RuntimeError("BLOB_READ_WRITE_TOKEN is not set")
+    rows = conn.execute(
+        "SELECT id, source, url, fetched_at, sha256, path FROM raw_file ORDER BY id"
+    ).fetchall()
+    missing = 0
+    for row in rows:
+        f = RawFile(*row)
+        if not (raw_root() / f.path).exists():
+            missing += 1
+            continue
+        _to_blob(f.path, read(f))
+    return len(rows) - missing, missing
