@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blockStart, isHorizon, isMarket, mean, perKwh, ticks, toCsv, tracking } from "./shape.ts";
+import { blockStart, isHorizon, isMarket, mean, perKwh, pickDay, ticks, toCsv, tracking } from "./shape.ts";
 
 test("block 1 starts at midnight and block 96 at 23:45", () => {
   assert.equal(blockStart(1), "00:00");
@@ -74,4 +74,12 @@ test("ramp steps stay inside the ramp", () => {
   assert.equal(rampStep(0, 0, 10), 0);
   assert.equal(rampStep(10, 0, 10), RAMP.length - 1);
   assert.equal(rampStep(5, 5, 5), 0);
+});
+
+test("the block-level day is the one asked for when the issue covers it, else the first", () => {
+  const days = ["2026-12-14", "2026-12-15", "2026-12-16"];
+  assert.equal(pickDay(days, "2026-12-15"), "2026-12-15");
+  assert.equal(pickDay(days, "2027-01-20"), "2026-12-14");
+  assert.equal(pickDay(days, undefined), "2026-12-14");
+  assert.equal(pickDay([], "2026-12-15"), null);
 });

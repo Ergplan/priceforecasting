@@ -119,7 +119,7 @@ State after Stage 7 (built in one session; see the stage reports for what was ve
 |---|---|
 | `/` | Day-ahead DAM and GDAM, 96 blocks with the P10 to P90 range, against the outcome or the latest published day |
 | `/week` | Week-ahead by block and by day |
-| `/long` | Month-ahead and year-ahead: monthly curve, scenarios, month by hour table, scenario derivation, state balance |
+| `/long` | Month-ahead and year-ahead: daily (month ahead) or monthly curve; for month ahead every 15-minute block of the issue and a day picker (`?day=`) with that day's 96 blocks; scenarios, month by hour table, scenario derivation, state balance |
 | `/accuracy` | Backtest results per model with the baseline beside them, champion by time of day, issued forecasts against outcomes, champion log |
 | `/health`, `/cycle/[id]` | Data freshness, latest issues, job runs, alerts; a cycle report as HTML |
 | `/api/forecast`, `/api/issues`, `/api/actuals`, `/api/accuracy`, `/api/registry`, `/api/health` | Read-only JSON |

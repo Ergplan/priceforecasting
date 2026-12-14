@@ -13,7 +13,8 @@ export default function Filters({ controls }: Props) {
   const set = (name: string, value: string) => {
     const next = new URLSearchParams(current.toString());
     next.set(name, value);
-    if (name !== "issue") next.delete("issue");
+    // A new market, horizon or area has different issues; a new issue or day keeps the selection.
+    if (name !== "issue" && name !== "day") next.delete("issue");
     router.push(`${path}?${next.toString()}`);
   };
   return (

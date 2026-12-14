@@ -1,9 +1,9 @@
-import BandChart from "@/components/BandChart";
+import BandChart, { type ChartPoint } from "@/components/BandChart";
 import Filters from "@/components/Filters";
 import IssueHead from "@/components/IssueHead";
 import { areaOptions, issueOptions, one, pick, type Search } from "@/lib/page";
-import { dailyMeans, monthHour, monthly, scenarioEffects, scenarioMonthly, stateBalance } from "@/lib/queries";
-import { HORIZON_LABEL, MARKETS, perKwh, RAMP, rampStep, rupees, shortDate, type Horizon } from "@/lib/shape";
+import { bands, dailyMeans, monthHour, monthly, scenarioEffects, scenarioMonthly, stateBalance } from "@/lib/queries";
+import { blockStart, HORIZON_LABEL, MARKETS, perKwh, pickDay, RAMP, rampStep, rupees, shortDate, type Horizon } from "@/lib/shape";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +23,15 @@ export default async function Long({ searchParams }: { searchParams: Search }) {
     : [[], [], [], [], []];
   const series = issue && horizon === "month_ahead" ? await dailyMeans(s.market, horizon, issue.issue_time, s.area) : base;
   const daily = horizon === "month_ahead";
+  // Month ahead is issued for every 15-minute block; show the blocks, not only daily means.
+  const blocks = issue && daily ? await bands(s.market, horizon, issue.issue_time, "base", s.area) : [];
+  const days = [...new Set(blocks.map((r) => r.delivery_date))];
+  const day = pickDay(days, one(q.day));
+  const dayBlocks = blocks.filter((r) => r.delivery_date === day);
+  const blockPoint = (r: (typeof blocks)[number]): ChartPoint => ({
+    label: `${shortDate(r.delivery_date)}, ${blockStart(r.block)} to ${blockStart(r.block === 96 ? 1 : r.block + 1)}`,
+    p10: r.p10, p50: r.p50, p90: r.p90, ref: null,
+  });
   const scenarios = [...new Set(scen.map((m) => m.scenario))].sort();
   const scenMonths = [...new Set(scen.map((m) => m.month))].sort();
   const monthKeys = base.map((m) => m.month);
@@ -38,6 +47,7 @@ export default async function Long({ searchParams }: { searchParams: Search }) {
         { name: "market", label: "Market", value: s.market, options: MARKETS.map((m) => ({ value: m, label: m })) },
         { name: "area", label: "Area", value: s.area, options: await areaOptions() },
         { name: "issue", label: "Issue", value: issue?.issue_time ?? "", options: issueOptions(s.available) },
+        ...(daily && day ? [{ name: "day", label: "Day (15-minute view)", value: day, options: days.map((d) => ({ value: d, label: shortDate(d) })) }] : []),
       ]} />
       <section className="card">
         <IssueHead title={`${s.market} ${horizon === "month_ahead" ? "daily" : "monthly"} average price`} market={s.market} horizon={horizon} area={s.area} issue={issue} />
@@ -53,6 +63,26 @@ export default async function Long({ searchParams }: { searchParams: Search }) {
           </>
         )}
       </section>
+      {blocks.length > 0 && day && (
+        <section className="card">
+          <h2>Every 15-minute block</h2>
+          <p className="sub">The month-ahead forecast is made for each of the {blocks.length.toLocaleString("en-IN")} blocks ({days.length} days × 96), base case, Rs/MWh, IST. The CSV and Excel buttons above download every block with P10, P50 and P90.</p>
+          <BandChart
+            points={blocks.map(blockPoint)}
+            refLabel={null}
+            xTicks={blocks.flatMap((r, i) => (r.block === 1 && days.indexOf(r.delivery_date) % 5 === 0 ? [{ index: i, label: shortDate(r.delivery_date) }] : []))}
+            ariaLabel={`${s.market} month-ahead forecast for every 15-minute block`}
+          />
+          <h2 style={{ marginTop: 24 }}>{shortDate(day)}: 96 blocks</h2>
+          <p className="sub">Choose another day with the Day filter above. &ldquo;Show as table&rdquo; lists the 96 values.</p>
+          <BandChart
+            points={dayBlocks.map(blockPoint)}
+            refLabel={null}
+            xTicks={[1, 13, 25, 37, 49, 61, 73, 85].map((b) => ({ index: b - 1, label: blockStart(b) }))}
+            ariaLabel={`${s.market} month-ahead forecast for ${day} by 15-minute block`}
+          />
+        </section>
+      )}
       {scenarios.length > 0 && (
         <section className="card">
           <h2>Scenarios</h2>

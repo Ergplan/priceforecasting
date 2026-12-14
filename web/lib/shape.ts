@@ -130,3 +130,9 @@ export function rampStep(value: number, lo: number, hi: number): number {
   if (!(hi > lo)) return 0;
   return Math.min(RAMP.length - 1, Math.max(0, Math.floor(((value - lo) / (hi - lo)) * RAMP.length)));
 }
+
+/** The delivery day to show at block level: the one asked for if the issue covers it, else the first. */
+export function pickDay(days: string[], wanted: string | undefined): string | null {
+  if (days.length === 0) return null;
+  return wanted !== undefined && days.includes(wanted) ? wanted : days[0];
+}
