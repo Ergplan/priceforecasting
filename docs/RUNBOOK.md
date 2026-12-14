@@ -5,21 +5,21 @@ only the environment variables in `.env.example` (`DATABASE_URL`, optionally `SM
 `ALERT_EMAIL_TO`, `IEXF_USER_AGENT`). Times are IST.
 
 Rule for every procedure below: **run one model job at a time.** Training and backtests use
-all cores; two at once are slower than one after the other and can run out of memory. The
-GitHub workflows share one concurrency group for this reason.
+all cores; two at once are slower than one after the other and can run out of memory. Every
+command that writes or trains takes a database lock and waits for the one before it.
 
 ## 1. What runs, and when
 
 | Job | Command | Schedule (IST) | What it does |
 |---|---|---|---|
 | Ingest | `iexf ingest prices`, `iexf ingest weather` | several times a day | Fetches new IEX prices and weather; stores raw bytes, then parses and loads |
-| Daily forecast | `iexf daily` | 09:02 every day | Refreshes data, makes up any issue missed in the last three days, issues day-ahead and week-ahead for DAM and GDAM, runs the checks |
+| Daily forecast | `iexf daily`, then `iexf publish` | 09:00 every day | Refreshes data, makes up any issue missed in the last three days, issues day-ahead and week-ahead for DAM and GDAM, runs the checks |
 | Cycle | `iexf cycle` | 1st and 16th of each month | Refreshes data, re-runs backtests, promotes or keeps champions, retrains, issues all four horizons, writes `docs/reports/cycles/<date>.md` |
 | Backup | `iexf backup` | weekly | `pg_dump` in custom format |
-| Status | `iexf status` | on demand | Prints every check; exit code 1 if one fails |
+| Status | `iexf status` | 12:30 and 20:00 | Prints every check; exit code 1 if one fails |
 
-Schedules are defined once in `ops/jobs.yaml`; `.github/workflows/` and `ops/launchd/` are
-two renderings of that table.
+Schedules are defined once in `ops/jobs.yaml` and run from `ops/launchd/` on the Mac mini
+(section 7). `.github/workflows/` holds the same jobs for manual runs only.
 
 ## 2. Alerts
 
@@ -84,16 +84,44 @@ deleted. The next issue uses it. To promote by hand after a backtest:
 `iexf promote --market DAM --horizon day_ahead --family lgbm`; it is refused unless the
 family's backtest beats both the current champion and the seasonal-naive baseline.
 
-## 7. Move the job runner to the Mac mini
+## 7. The Mac mini (job runner since 2026-12-14)
 
-Untested until the move; treat the first week as a trial with the GitHub schedules still on.
+The scheduled jobs run on the Mac mini under launchd, on its own PostgreSQL; the site
+reads Neon, which `iexf publish` refreshes after each daily and cycle run. GitHub Actions
+runs only `ci.yml` on push; the four job workflows can be started by hand from the Actions
+tab if the Mac mini is down (they need the repository secrets of section 9).
 
-1. Install `uv`, PostgreSQL client tools and the repository; `uv sync`.
-2. Set the machine time zone to Asia/Kolkata.
-3. Put the environment variables in a file readable only by the job user (never in git).
-4. `ops/launchd/install.sh` copies the five plists to `~/Library/LaunchAgents` and loads them.
-5. Run `iexf status` and one `iexf daily --no-refresh` by hand.
-6. After seven clean days, disable the schedules in `.github/workflows/` (keep `ci.yml`).
+First setup (scripts untested on macOS until this is done once):
+
+1. Install Homebrew, clone the repository, check out the working branch.
+2. Copy the move bundle from the build server into a folder outside the repository:
+   `iexf.dump` (custom-format dump of the job database), `raw.tar.gz` (the `data/raw/`
+   directory), `curve-sample-days.txt` and `curve-backfill.sh`.
+3. From the repository root: `ops/mac-setup.sh --dump <bundle>/iexf.dump --raw <bundle>/raw.tar.gz`.
+   It installs `uv` and PostgreSQL 16, starts PostgreSQL as a login service, creates the
+   role and database `iexf` with a random password written to `.env` (mode 600), restores
+   the dump, unpacks the raw files without replacing any already present, and runs
+   `iexf raw-check` (every recorded raw file present and matching its SHA-256).
+4. As an administrator: time zone Asia/Kolkata
+   (`sudo systemsetup -settimezone Asia/Kolkata`) and no sleep
+   (`sudo pmset -a sleep 0 disksleep 0 && sudo pmset -a autorestart 1`). A job whose time
+   passes while the Mac sleeps runs once on wake; `iexf daily` builds a late issue as of
+   its scheduled time.
+5. Fill the rest of `.env`: `PUBLISH_DATABASE_URL` (Neon owner connection string, from the
+   Vercel project's storage tab), `SMTP_URL`, `ALERT_EMAIL_TO`, `IEXF_USER_AGENT`.
+   `BLOB_READ_WRITE_TOKEN` is optional on the Mac (the raw files are on its disk; set it to
+   keep a second copy in the Blob store, then run `iexf raw-push`).
+6. By hand once: `set -a; source .env; set +a`, then `uv run iexf ingest weather`,
+   `uv run iexf daily` and `uv run iexf publish`. Check the site's health page.
+7. `ops/launchd/install.sh` installs the six schedules (`launchctl list | grep iexf` shows
+   them; logs in `var/*.log`).
+8. Resume the clearing-curve backfill: put `curve-sample-days.txt` in `var/` and run
+   `curve-backfill.sh` (edit its two paths first). It takes the job lock for each request
+   batch, so it can run beside the schedules.
+
+Only one machine may run the schedules: the job database is the Mac mini's, so a job run
+elsewhere writes a different database. Every command that writes or trains waits for the
+one before it (`store.db.job_lock`, up to six hours).
 
 ## 8. Web app
 

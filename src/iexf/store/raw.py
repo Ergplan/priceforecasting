@@ -148,3 +148,22 @@ def push_all(conn: psycopg.Connection) -> tuple[int, int]:
             continue
         _to_blob(f.path, read(f))
     return len(rows) - missing, missing
+
+
+def check_all(conn: psycopg.Connection) -> tuple[int, list[str], list[str]]:
+    """Check every recorded raw file on this machine against its SHA-256.
+
+    Returns (files that match, paths missing locally, paths whose bytes differ). Reads only
+    the local copy: use it after moving the raw directory to a new runner.
+    """
+    rows = conn.execute("SELECT sha256, path FROM raw_file ORDER BY id").fetchall()
+    ok, missing, bad = 0, [], []
+    for sha, path in rows:
+        local = raw_root() / path
+        if not local.exists():
+            missing.append(path)
+        elif hashlib.sha256(local.read_bytes()).hexdigest() != sha:
+            bad.append(path)
+        else:
+            ok += 1
+    return ok, missing, bad

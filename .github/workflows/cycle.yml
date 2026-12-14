@@ -1,8 +1,9 @@
 name: cycle
+# Scheduled runs moved to the Mac mini (ops/launchd/, user decision 2026-12-14); run by hand
+# from the Actions tab if the Mac mini is down. Former schedule, UTC:
+#   cron: "40 3 1,16 * *"  # 09:10 IST on the 1st and 16th
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "40 3 1,16 * *"  # 09:10 IST on the 1st and 16th
 permissions:
   contents: write
 concurrency:

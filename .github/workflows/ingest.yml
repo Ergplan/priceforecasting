@@ -1,11 +1,12 @@
 name: ingest
+# Scheduled runs moved to the Mac mini (ops/launchd/, user decision 2026-12-14); run by hand
+# from the Actions tab if the Mac mini is down. Former schedule, UTC:
+#   cron: "0 11 * * *"    # 16:30 IST
+#   cron: "0 13 * * *"    # 18:30 IST
+#   cron: "0 18 * * *"    # 23:30 IST
+#   cron: "45 1 * * *"    # 07:15 IST, weather, ahead of the daily issue
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "0 11 * * *"    # 16:30 IST
-    - cron: "0 13 * * *"    # 18:30 IST
-    - cron: "0 18 * * *"    # 23:30 IST
-    - cron: "45 1 * * *"    # 07:15 IST, weather, ahead of the daily issue
 concurrency:
   group: iexf-jobs   # one model-training or ingestion job at a time
   cancel-in-progress: false

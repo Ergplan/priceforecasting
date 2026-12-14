@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Install the iexf jobs as launchd agents on the Mac mini. UNTESTED: written for the
-# day the job runner moves from GitHub Actions (docs/KNOWN-GAPS.md).
+# day the job runner moves to the Mac mini (docs/RUNBOOK.md section 7).
 # Usage: ops/launchd/install.sh            (run from the repository root)
 set -euo pipefail
 home="$(pwd)"
@@ -14,4 +14,4 @@ for plist in "$home"/ops/launchd/*.plist; do
   launchctl bootstrap "gui/$(id -u)" "$target"
   echo "installed $(basename "$plist")"
 done
-echo "Disable the GitHub Actions schedules before relying on these, or both runners will issue."
+echo "Run only one machine with these schedules: each writes its own job database."

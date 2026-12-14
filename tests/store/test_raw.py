@@ -121,3 +121,14 @@ def test_a_backup_is_copied_to_the_store(store: FakeBlob, tmp_path, monkeypatch)
     assert store.blobs["backups/iexf-20261213.dump"] == b"PGDMP..."
     monkeypatch.setattr(raw, "_blob", lambda: None)
     assert backup.to_blob(dump) is None
+
+
+def test_check_all_finds_missing_and_altered_files(conn, monkeypatch) -> None:
+    monkeypatch.setattr(raw, "_blob", lambda: None)
+    raw.save(conn, "iex", "https://x/1", b"abc", "dam/1")
+    gone = raw.save(conn, "iex", "https://x/2", b"def", "dam/2")
+    bent = raw.save(conn, "iex", "https://x/3", b"ghi", "dam/3")
+    assert raw.check_all(conn) == (3, [], [])
+    (raw.raw_root() / gone.path).unlink()
+    (raw.raw_root() / bent.path).write_bytes(b"GHI")
+    assert raw.check_all(conn) == (1, [gone.path], [bent.path])

@@ -1,8 +1,9 @@
 name: daily-forecast
+# Scheduled runs moved to the Mac mini (ops/launchd/, user decision 2026-12-14); run by hand
+# from the Actions tab if the Mac mini is down. Former schedule, UTC:
+#   cron: "32 3 * * *"    # 09:02 IST: the issue time is 09:00 IST; a late start is still built as of 09:00
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "32 3 * * *"    # 09:02 IST: the issue time is 09:00 IST; a late start is still built as of 09:00
 concurrency:
   group: iexf-jobs   # one model-training or ingestion job at a time
   cancel-in-progress: false

@@ -111,6 +111,12 @@ State after Stage 7 (built in one session; see the stage reports for what was ve
 - CLI: `iexf daily`, `iexf cycle`, `iexf status`, `iexf backup`.
 - `.github/workflows/ingest.yml`, `daily-forecast.yml`, `cycle.yml`, `backup.yml`; `ops/jobs.yaml` and `ops/launchd/` (untested).
 
+## Job runner
+
+The scheduled jobs run on the Mac mini (user decision, 2026-12-14): `ops/launchd/*.plist`, installed by `ops/launchd/install.sh`, after `ops/mac-setup.sh` has set up PostgreSQL 16, the job database and `uv`. The jobs write the Mac mini's own database (`DATABASE_URL`, full history) and `iexf publish` copies what the site reads to Neon (`PUBLISH_DATABASE_URL`). `.github/workflows/` keeps `ci.yml` on every push; the four job workflows only run by hand, as a fallback.
+
+Every command that writes or trains (`cli.LOCKED`) holds `store.db.job_lock`, a PostgreSQL advisory lock on the job database: a second job waits for the first, up to six hours. This replaces the GitHub concurrency group, so the 09:10 cycle on the 1st and 16th waits for the 09:00 daily issue. `iexf raw-check` verifies every recorded raw file on the machine against its SHA-256, for use after the raw directory is moved.
+
 ## Web app (Stage 7)
 
 `web/` is a Next.js App Router project. `web/lib/db.ts` connects with `DATABASE_URL_READONLY` (role `iexf_web`, created by `ops/readonly-role.sql`: SELECT on the tables the pages need, read-only transactions). `web/lib/queries.ts` holds every SQL statement; `web/lib/shape.ts` holds pure display helpers with tests. The app never computes a forecast.

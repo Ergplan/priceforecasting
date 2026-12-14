@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import psycopg
 
 MIGRATIONS = Path(__file__).parent / "migrations"
+JOB_LOCK = 0x1E7F  # advisory lock key shared by every job that writes or trains
+JOB_LOCK_WAIT = "6h"
 
 
 def connect(url: str | None = None) -> psycopg.Connection:
@@ -35,3 +39,18 @@ def migrate(conn: psycopg.Connection) -> list[str]:
                 conn.execute("INSERT INTO schema_migration (name) VALUES (%s)", (path.name,))
                 applied.append(path.name)
     return applied
+
+
+@contextmanager
+def job_lock(url: str | None = None, wait: str | None = None) -> Iterator[None]:
+    """Hold the job lock for the block: one ingestion, training or issuing job at a time.
+
+    A second job waits for the first (up to `wait`, then fails), as GitHub's concurrency
+    group did, so it works the same under launchd, Actions or a person at a terminal. The
+    lock is held by its own connection and released when that connection closes, also
+    when the process dies. Advisory locks are per database, so tests never meet a job.
+    """
+    with connect(url) as conn:
+        conn.execute("SELECT set_config('lock_timeout', %s, false)", (wait or JOB_LOCK_WAIT,))
+        conn.execute("SELECT pg_advisory_lock(%s)", (JOB_LOCK,))
+        yield

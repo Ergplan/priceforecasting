@@ -367,6 +367,17 @@ def _raw_push(_: argparse.Namespace) -> int:
     return 0
 
 
+def _raw_check(_: argparse.Namespace) -> int:
+    from iexf.store import db, raw
+
+    with db.connect() as conn:
+        ok, missing, bad = raw.check_all(conn)
+    print(f"raw files matching their SHA-256: {ok}; missing: {len(missing)}; corrupt: {len(bad)}")
+    for path in (bad + missing)[:20]:
+        print(f"  {'corrupt' if path in bad else 'missing'}: {path}")
+    return 1 if missing or bad else 0
+
+
 def _grid_report(args: argparse.Namespace) -> int:
     from iexf.ingest import grid_monthly
     from iexf.store import db
@@ -473,6 +484,27 @@ def _compare(args: argparse.Namespace) -> int:
     return 0
 
 
+# Commands that write data or train: they run one at a time (store.db.job_lock). Checks
+# and reports (watch, status, quality, compare, raw-check) and migrate do not wait.
+LOCKED = frozenset(
+    {
+        "ingest",
+        "features",
+        "backtest",
+        "rebuild",
+        "publish",
+        "raw-push",
+        "grid-report",
+        "train",
+        "forecast",
+        "promote",
+        "daily",
+        "cycle",
+        "backup",
+    }
+)
+
+
 def main(argv: list[str] | None = None) -> int:
     # LightGBM threads busy-wait by default; two jobs on one machine then starve each other.
     os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")
@@ -514,6 +546,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser(
         "raw-push", help="copy recorded raw files on this machine to the Blob store"
     ).set_defaults(func=_raw_push)
+    sub.add_parser(
+        "raw-check", help="check every recorded raw file on this machine against its hash"
+    ).set_defaults(func=_raw_check)
     grid = sub.add_parser(
         "grid-report",
         help="load Grid-India monthly report PDFs: files, or https addresses "
@@ -560,7 +595,12 @@ def main(argv: list[str] | None = None) -> int:
         sub.add_parser(name, help=f"built in Stage {stage}")
     args = parser.parse_args(argv)
     if hasattr(args, "func"):
-        return args.func(args)
+        if args.command not in LOCKED:
+            return args.func(args)
+        from iexf.store import db
+
+        with db.job_lock():
+            return args.func(args)
     print(f"iexf {args.command}: built in Stage {NOT_BUILT[args.command]}", file=sys.stderr)
     return 2
 
